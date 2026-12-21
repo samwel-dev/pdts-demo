@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.db
+*.sqlite
+*.sqlite3
+pdts_backup_*
+*.csv
+dist/
+build/
+.env
+.venv/
+venv/
