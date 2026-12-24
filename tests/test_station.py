@@ -308,13 +308,11 @@ class Storage(Base):
         with open(os.path.join(self.usb, 'PDTS_INV_holiday.pdtsbackup'), 'w') as f:
             f.write('not a PDTS backup name')
         when = datetime.datetime(2026, 1, 1, tzinfo=core.KENYA)
-        with mock.patch.object(vault, 'KEEP', 3):
-            for i in range(5):
-                self.s.vault.backup(self.usb, 'INV', when + datetime.timedelta(days=i))
-        names = sorted(os.listdir(self.usb))
-        self.assertEqual(len(names), 4)
-        self.assertIn('PDTS_INV_holiday.pdtsbackup', names)
-        self.assertEqual(names[0][:19], 'PDTS_INV_2026-01-03')
+        with mock.patch.multiple(vault, KEEP_NEWEST=2, KEEP_DAYS=3):
+            for hours in (0, 24, 25, 48, 49, 72, 73, 74):          # 1, 2, 2, then 3 copies a day
+                self.s.vault.backup(self.usb, 'INV', when + datetime.timedelta(hours=hours))
+        self.assertEqual(sorted(n[9:26] for n in os.listdir(self.usb)),
+                         ['2026-01-02_010000', '2026-01-03_010000', '2026-01-04_010000', '2026-01-04_020000', 'holiday.pdtsbacku'])
 
     def test_wrong_clock_and_changed_rules_are_noticed(self):
         self.set_up()

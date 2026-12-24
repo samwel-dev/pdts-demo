@@ -24,8 +24,8 @@ import threading
 import sqlcipher3
 
 LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'       # no I, L, O or U, which are easy to misread
-BACKUP_NAME = re.compile(r'^PDTS_[A-Z0-9]+_\d{4}-\d{2}-\d{2}_\d{6}\.pdtsbackup$')
-KEEP = 60                                          # backups kept in each folder
+BACKUP_NAME = re.compile(r'^PDTS_[A-Z0-9]+_(\d{4}-\d{2}-\d{2})_\d{6}\.pdtsbackup$')
+KEEP_NEWEST, KEEP_DAYS = 24, 60                    # the newest copies, and the last one of each day
 
 
 class VaultError(Exception):
@@ -226,8 +226,11 @@ class Vault:
                 raise VaultError('The backup did not match the database.')
             os.replace(part, path)
             old = sorted(n for n in os.listdir(folder) if BACKUP_NAME.match(n) and n.startswith('PDTS_%s_' % station_code))
-            for n in old[:-KEEP]:
-                os.remove(os.path.join(folder, n))
+            last_of_day = {BACKUP_NAME.match(n).group(1): n for n in old}
+            keep = set(old[-KEEP_NEWEST:]) | {last_of_day[d] for d in sorted(last_of_day)[-KEEP_DAYS:]}
+            for n in old:
+                if n not in keep:
+                    os.remove(os.path.join(folder, n))
             return path
 
     def same_disk(self, folder):

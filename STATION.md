@@ -53,7 +53,7 @@ PDTS.exe --self-test
 
 ## Backups
 
-PDTS makes an encrypted copy when it opens, when it closes, and every hour if something changed. Each copy is read back and checked. The newest 60 are kept. If the USB drive is missing, everyone sees a warning.
+PDTS makes an encrypted copy when it opens, when it closes, and every hour if something changed. Each copy is read back and checked. The newest 24 are kept, plus the last one of each day for the last 60 days it was used. If the USB drive is missing, everyone sees a warning.
 
 **A backup cannot be opened without the recovery code.** If the computer and the code are both lost, nobody can recover the records.
 
