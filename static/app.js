@@ -29,6 +29,7 @@ async function api(url, method, data) {
       body: data ? JSON.stringify(data) : undefined});
   } catch (e) { throw new Error('PDTS is not responding. Check that it is still running.'); }
   const out = await res.json().catch(() => ({}));
+  if (out.signed_out && typeof signedOut === 'function') signedOut(out.message);      // station.js
   if (!res.ok) throw Object.assign(new Error(out.message || 'Something went wrong (' + res.status + ').'), out);
   return out;
 }
@@ -51,6 +52,7 @@ async function start() {
   $('versions').textContent = 'v' + cfg.app_version + ' · schema ' + cfg.schema_version + ' · rules ' + cfg.rules_version;
   $('station').append(...cfg.stations.map(s => el('option', {value: s.id, textContent: s.name})));
   try { $('station').value = localStorage.getItem('pdts_station') || ''; } catch (e) { /* not available */ }
+  if (!cfg.demo) $('station').value = cfg.stations[0].id;
   if (!$('station').value) $('station').value = '';
   fill($('category'), options(cfg.categories, '— select category —'));
   fill($('gender'), cfg.genders.map(g => el('option', {value: g, textContent: g})));
@@ -77,7 +79,7 @@ async function start() {
   if ($('pr-custody')) $('pr-custody').addEventListener('change', drawHeld);
   clearForm();
   await refresh();
-  setInterval(() => { if (!$('v-dash').classList.contains('hidden')) refresh(); }, 5000);
+  setInterval(() => { if (!$('v-dash').classList.contains('hidden')) refresh(true); }, 5000);
 }
 
 // -------------------------------------------------------------- intake form
@@ -300,11 +302,12 @@ async function submitDialog(ev) {
 }
 
 // ---------------------------------------------------------------- dashboard
-async function refresh() {
+async function refresh(byItself) {
   if (!$('station').value) { rows = []; lastData = ''; $('cnt').textContent = '–'; drawDash(); return; }
   const station = $('station').value;
   let out;
-  try { out = await api('/api/records?station_id=' + encodeURIComponent(station)); } catch (e) {
+  try { out = await api('/api/records?station_id=' + encodeURIComponent(station) + (byItself === true ? '&poll=1' : '')); } catch (e) {
+    if (e.signed_out) return;
     message($('page-error'), 'Records could not be loaded, so the figures below may be out of date. ' + e.message); return;
   }
   if (station !== $('station').value) return;        // station changed while loading
@@ -400,7 +403,7 @@ function drawLog() {
 }
 
 function view(name) {
-  for (const v of ['desk', 'dash']) { show($('v-' + v), v === name); $('nb-' + v).classList.toggle('on', v === name); }
+  for (const v of ['desk', 'dash', 'settings']) if ($('v-' + v)) { show($('v-' + v), v === name); $('nb-' + v).classList.toggle('on', v === name); }
   if (name === 'dash') refresh();
   window.scrollTo(0, 0);
 }
@@ -411,6 +414,9 @@ function stationChanged() {
   rows = []; lastData = '';
   drawDash(); refresh();
 }
+
+// Printouts open inside the page, so they work the same in a browser and in the station window.
+function openPrintout(url) { $('viewer-frame').src = url; $('viewer').showModal(); }
 
 function exportFile(kind) {
   if (!$('station').value) { alert('Choose a station first.'); return; }
@@ -432,24 +438,31 @@ $('intake').addEventListener('keydown', e => {
 window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 $('station').addEventListener('change', stationChanged);
 $('intake').addEventListener('submit', saveCase);
-$('demo-case').addEventListener('click', demoCase);
+if ($('demo-case')) $('demo-case').addEventListener('click', demoCase);
 $('clear-form').addEventListener('click', () => { if (okToLose()) clearForm(); });
 $('next').addEventListener('click', nextCase);
 $('ob-now').addEventListener('click', () => openDialog(current.ref, 'ob_made'));
 $('update-now').addEventListener('click', () => openDialog(current.ref, 'update'));
 $('dlg-status').addEventListener('change', drawStatus);
-$('end-shift').addEventListener('click', () => { if (!okToLose()) return; $('officer').value = ''; clearForm(); if (current) nextCase(); view('desk'); $('officer').focus(); });
+$('end-shift').addEventListener('click', () => {
+  if (!cfg.demo) { signOut(); return; }
+  if (!okToLose()) return; $('officer').value = ''; clearForm(); if (current) nextCase(); view('desk'); $('officer').focus(); });
 $('nb-desk').addEventListener('click', () => view('desk'));
 $('nb-dash').addEventListener('click', () => view('dash'));
 $('search').addEventListener('input', drawLog);
+document.querySelectorAll('.printout').forEach(a => a.addEventListener('click', e => { e.preventDefault(); openPrintout(a.href); }));
+$('viewer-print').addEventListener('click', () => $('viewer-frame').contentWindow.print());
+$('viewer-close').addEventListener('click', () => $('viewer').close());
+$('viewer').addEventListener('close', () => { $('viewer-frame').src = 'about:blank'; });
 $('ob-day').addEventListener('change', drawObDay);
 $('open-report').addEventListener('click', () => {
   if (!$('station').value) { alert('Choose a station first.'); return; }
-  window.open('/report/monthly?station_id=' + encodeURIComponent($('station').value) + '&month=' + $('month').value, '_blank', 'noopener');
+  openPrintout('/report/monthly?station_id=' + encodeURIComponent($('station').value) + '&month=' + $('month').value);
 });
 $('exp-register').addEventListener('click', () => exportFile('register'));
 $('exp-cases').addEventListener('click', () => exportFile('cases'));
-$('reset').addEventListener('click', () => openDialog('', 'reset'));
+if ($('reset')) $('reset').addEventListener('click', () => openDialog('', 'reset'));
 $('dlg-form').addEventListener('submit', submitDialog);
 $('dlg-cancel').addEventListener('click', () => $('dlg').close());
-start();
+// The station version signs someone in first, then starts the page (station.js).
+if ($('demo-case')) start();

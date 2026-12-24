@@ -5,11 +5,10 @@
 <title>{% block title %}PDTS draft {{ case.ref }}{% endblock %}</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/print.css">
-<script src="/static/print.js" defer></script>
 </head>
 <body>
-<p class="screen"><button type="button" id="print">Print</button> {% block tip %}Draft for the officer to check. Names are written in by hand after printing. PDTS does not store them.{% endblock %}</p>
-{% block sample %}<p class="sample">SAMPLE DOCUMENT — DEMO, INVENTED DATA</p>{% endblock %}
+<p class="screen">{% block tip %}Draft for the officer to check. Names are written in by hand after printing. PDTS does not store them.{% endblock %}</p>
+{% block sample %}{% if demo %}<p class="sample">SAMPLE DOCUMENT — DEMO, INVENTED DATA</p>{% endif %}{% endblock %}
 {% block body %}{% endblock %}
 <p class="foot">{{ ob_notice }} {% block foot %}Case reference: {{ case.ref }}{% endblock %}</p>
 </body>

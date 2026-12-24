@@ -1,0 +1,75 @@
+{# Station version only: set-up, signing in and choosing a PIN. #}
+{% macro field(id, label, type='text', hint='', extra='') %}<div class="fld"><label for="{{ id }}">{{ label }}</label><input id="{{ id }}" type="{{ type }}" autocomplete="off" {{ extra|safe }}>{% if hint %}<div class="hint">{{ hint }}</div>{% endif %}</div>{% endmacro %}
+{% set pin = 'inputmode="numeric" maxlength="12"' %}
+<div id="gate" class="hidden"><main class="wrap narrow">
+  <h1 class="gate-title">PDTS</h1>
+  <p class="lede center">Every report goes in the Occurrence Book. PDTS records and flags. It does not decide.</p>
+  <div class="alert error hidden" id="gate-error" role="alert"></div>
+  <div class="alert ok hidden" id="gate-ok" role="status"></div>
+
+  <form class="panel gate" id="g-sign_in" novalidate>
+    <h2>Sign in</h2><p class="lede" id="g-station"></p>
+    {{ field('in-number', 'Service number') }}
+    {{ field('in-pin', 'PIN', 'password', '', pin) }}
+    <div class="btnrow"><button class="btn btn-p">Sign in</button></div>
+    <p class="hint">Forgot your PIN? The station commander can give you a new one.
+      <button type="button" class="link" data-go="reset">I am the commander</button></p>
+  </form>
+
+  <form class="panel gate" id="g-change_pin" novalidate>
+    <h2>Choose your own PIN</h2><p class="lede">6 to 12 digits. Do not share it: every entry you make carries your name.</p>
+    {{ field('cp-old', 'PIN you have now', 'password', '', pin) }}
+    {{ field('cp-new', 'New PIN', 'password', '', pin) }}
+    {{ field('cp-again', 'New PIN again', 'password', '', pin) }}
+    <div class="btnrow"><button class="btn btn-p">Save my PIN</button><button type="button" class="btn btn-s" id="cp-back">Go back</button></div>
+  </form>
+
+  <form class="panel gate" id="g-reset" novalidate>
+    <h2>Commander: set a new PIN</h2><p class="lede">You need the recovery code written down at set-up.</p>
+    {{ field('rs-number', 'Service number') }}
+    {{ field('rs-code', 'Recovery code') }}
+    {{ field('rs-pin', 'New PIN', 'password', '', pin) }}
+    <div class="btnrow"><button class="btn btn-p">Set new PIN</button><button type="button" class="btn btn-s" data-go="sign_in">Go back</button></div>
+  </form>
+
+  <form class="panel gate" id="g-setup" novalidate>
+    <h2>Set up this computer</h2><p class="lede">The station commander does this once.</p>
+    <div class="grid">
+      {{ field('su-station', 'Station name') }}
+      {{ field('su-code', 'Short code', 'text', '2 to 5 letters, used in case references, such as BGM.', 'maxlength="5"') }}
+      {{ field('su-sub', 'Sub-county') }}
+      {{ field('su-county', 'County') }}
+      {{ field('su-name', "Commander's rank and name") }}
+      {{ field('su-number', "Commander's service number") }}
+      {{ field('su-pin', 'PIN', 'password', '6 to 12 digits.', pin) }}
+      {{ field('su-again', 'PIN again', 'password', '', pin) }}
+    </div>
+    <div class="checks"><label><input type="checkbox" id="su-permission"> This station has written permission to record real cases in PDTS.</label></div>
+    <div class="btnrow"><button class="btn btn-p">Set up PDTS</button>
+      <button type="button" class="btn btn-s" data-go="restore">Restore from a backup instead</button></div>
+  </form>
+
+  <form class="panel gate" id="g-restore" novalidate>
+    <h2>Restore from a backup</h2><p class="lede">For a new or repaired computer. You need the backup drive and the recovery code.</p>
+    {{ field('re-path', 'Backup file (.pdtsbackup)') }}
+    <div class="btnrow"><button type="button" class="btn btn-s small" id="re-browse">Browse</button></div>
+    {{ field('re-code', 'Recovery code') }}
+    <div class="btnrow"><button class="btn btn-p">Restore</button><button type="button" class="btn btn-s" data-go="setup">Go back</button></div>
+  </form>
+
+  <form class="panel gate" id="g-locked" novalidate>
+    <h2>Enter the recovery code</h2><p class="lede">The case records are on this computer, but Windows cannot unlock them. This happens after Windows is reinstalled or a different Windows account is used.</p>
+    {{ field('lk-code', 'Recovery code') }}
+    <div class="btnrow"><button class="btn btn-p">Unlock</button></div>
+  </form>
+
+  <form class="panel gate" id="g-show_code" novalidate>
+    <h2>Write down the recovery code</h2>
+    <p class="code" id="sc-code"></p>
+    <ul><li>Write it on paper. Do not photograph it or save it on this computer.</li>
+      <li>Seal it in an envelope and lock it in the station safe, away from the backup drive.</li>
+      <li><b>If this computer and this code are both lost, nobody can recover the records.</b></li></ul>
+    {{ field('sc-last', 'Type the last four characters, to check what you wrote') }}
+    <div class="btnrow"><button class="btn btn-p">I have written it down</button></div>
+  </form>
+</main></div>

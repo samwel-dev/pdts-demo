@@ -4,7 +4,7 @@
 
 **PDTS does not decide cases and does not direct police action.** An Occurrence Book (OB) entry is required in every case, whatever PDTS flags. A flag is a recorded observation for review and statistics. The officer, the ODPP and the courts decide what happens to a case.
 
-> **This is a public demo. All data in it is invented, and records are deleted after a few hours. Do not enter real cases, and do not run this version at a station.**
+> **This is a public demo. All data in it is invented, and records are deleted after a few hours. Do not enter real cases in it.** The offline version for a police station is described in [STATION.md](STATION.md), with what must be in place before it holds real cases.
 
 ---
 
@@ -154,7 +154,7 @@ PDTS is designed around existing Kenyan law rather than proposing new policy:
 
 - There are **no fields** for the names, ID numbers, phone numbers or email addresses of complainants or people complained against. Consent forms print with blank lines, filled in by hand.
 - Text fields refuse phone numbers, ID numbers, vehicle registrations and email addresses. They warn about possible names, but **cannot catch every name**, so officers must not type them.
-- The officer's name or badge number is recorded for accountability. "End shift" clears it. There is no login yet, so it is not proof of who made an entry.
+- The officer's name or badge number is recorded for accountability. "End shift" clears it. The demo has no login, so there it is not proof of who made an entry. The station version has personal PINs.
 - No drafts are kept in the browser.
 - OB numbers can lead back to a person in the book, so they are shown on screen only and never appear in exports, reports or letters. Exports leave out references, exact ages, dates and descriptions. Custody and family answers appear only as station totals, never on a case line. Counts below 5 are hidden, along with others that would reveal them. Case lines are hidden step by step until at least five look alike. Someone who compares several exports or monthly reports over time, or already knows a lot about a case, could still learn something, so share exports with care.
 - Every change is written to an audit log with the server's time. The app cannot edit or delete that log.
@@ -164,9 +164,14 @@ PDTS is designed around existing Kenyan law rather than proposing new policy:
 
 ## Tech
 
-Python (Flask), SQLite, HTML/CSS/JavaScript. Python 3.11 or later. Nothing is loaded from the internet. The station build runs offline on a single Windows computer and is not in this repository, which is only the web demo.
+Python (Flask), SQLite, HTML/CSS/JavaScript. Python 3.11 or later. Nothing is loaded from the internet.
 
-If you package this code with PyInstaller, bundle `templates`, `static` and `seed_demo.json`, and place `rules.toml` next to the `.exe` so it can be edited.
+| File | What it holds |
+|---|---|
+| `rules.toml`, `rules.py` | The rules, and the engine that checks and applies them |
+| `core.py`, `privacy.py` | Everything both versions share: cases, flags, exports, reports, letters |
+| `app.py` | The public web demo: invented data in temporary databases |
+| `station.py`, `vault.py` | The station version: window, PINs, encrypted storage, backups |
 
 ---
 
@@ -180,6 +185,8 @@ Then open http://127.0.0.1:5000
 Run the tests (invented cases only):
 
     python -m unittest discover tests
+
+The station tests are skipped unless `requirements-station.txt` is installed.
 
 ## Host it
 
@@ -195,7 +202,8 @@ Use one worker so each visitor's session stays with the same process.
 ## Roadmap
 
 - Pilot at one station with a partner organisation
-- Officer login in the station build
+- Independent security review of the station version
+- A rule for how long records are kept
 - Legal review of the value limits and references
 - Technical documentation
 

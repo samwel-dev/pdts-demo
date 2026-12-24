@@ -20,3 +20,7 @@ venv/
 *.log
 *.bak
 *.spec
+
+# Station version: never commit keys, backups or a station database
+*.pdtsbackup
+pdts.key

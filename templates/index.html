@@ -7,41 +7,49 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
-</head>
+{% if not demo %}<script src="/static/station.js" defer></script>
+{% endif %}</head>
 <body>
-<div class="topnote">PDTS is a reporting tool. It records and flags; it does not decide. An OB entry is required in every case. <b>Public demo: invented data only, deleted after a few hours.</b></div>
-<header><div class="wrap">
+{% if not demo %}{% include "_gate.html" %}
+{% endif %}<div id="app"{% if not demo %} class="hidden"{% endif %}>
+{% if demo %}<div class="topnote">PDTS is a reporting tool. It records and flags; it does not decide. An OB entry is required in every case. <b>Public demo: invented data only, deleted after a few hours.</b></div>
+{% endif %}<header><div class="wrap">
   <div class="brand">PDTS — Pre-Arrest Diversion Tracking System</div>
   <div class="sub">Station front-desk reporting, alongside the Occurrence Book</div>
-  <div class="bar-row">
+  {% if not demo %}<div class="bar-row"><span id="station-name"></span><span>Signed in: <b id="who"></b></span>
+    <button type="button" class="btn btn-s small" id="change-pin">Change my PIN</button>
+    <button type="button" class="btn btn-s small" id="end-shift">Sign out</button></div>
+  {% endif %}<div class="bar-row{% if not demo %} hidden{% endif %}">
     <label for="station">Station</label>
     <select id="station"><option value="">— select station —</option></select>
     <label for="officer">Officer on duty</label>
     <input id="officer" maxlength="100" autocomplete="off" placeholder="Name / badge number">
-    <button type="button" class="btn btn-s small" id="end-shift">End shift</button>
+    {% if demo %}<button type="button" class="btn btn-s small" id="end-shift">End shift</button>{% endif %}
   </div>
 </div></header>
 
 <nav><div class="wrap">
   <button type="button" class="nb on" id="nb-desk" aria-controls="v-desk">Record a case</button>
-  <button type="button" class="nb" id="nb-dash" aria-controls="v-dash">Commander's view <span class="badge" id="cnt">–</span></button>
+  <button type="button" class="nb" id="nb-dash" aria-controls="v-dash">{% if demo %}Commander's view{% else %}Cases and follow-up{% endif %} <span class="badge" id="cnt">–</span></button>
+  {% if not demo %}<button type="button" class="nb hidden" id="nb-settings" aria-controls="v-settings">Settings</button>{% endif %}
 </div></nav>
 
 <main class="wrap">
 <div class="alert error hidden" id="page-error" role="alert"></div>
-<div class="alert warn hidden" id="rules-error" role="alert"></div>
+{% if not demo %}<div id="warnings"></div>
+{% endif %}<div class="alert warn hidden" id="rules-error" role="alert"></div>
 
 <section id="v-desk">
   <form class="panel" id="intake" novalidate>
     <h2>Record a case</h2>
     <p class="lede">Make the OB entry as usual, then record the facts here. Never type names, phone numbers or ID numbers.</p>
     <details class="help"><summary>How to use this form</summary><ol>
-      <li>Choose the station and enter your name or badge number, once per shift.</li>
+      <li>{% if demo %}Choose the station and enter your name or badge number, once per shift.{% else %}Sign in with your own service number and PIN. Sign out when you leave the desk.{% endif %}</li>
       <li>Type what is alleged in your own words, such as “stolen phone” or “wizi”, and pick the match.</li>
       <li>Answer the five safeguard questions. “Not known” is always an acceptable answer.</li>
       <li>Save. PDTS shows a flag for review. You, the ODPP and the courts decide what happens.</li>
-      <li>Later, use “Update” in the commander's view to record whether the person was held and how it ended.</li>
-    </ol><p><a href="/guide" target="_blank" rel="noopener">Print the one-page officer guide</a></p></details>
+      <li>Later, use “Update” under {% if demo %}“Commander's view”{% else %}“Cases and follow-up”{% endif %} to record whether the person was held and how it ended.</li>
+    </ol><p><a href="/guide" class="printout">Print the one-page officer guide</a></p></details>
     <div class="alert error hidden" id="form-error" role="alert"></div>
 
     <fieldset><legend>1. What is alleged</legend>
@@ -100,7 +108,7 @@
 
     <div class="btnrow">
       <button type="submit" class="btn btn-p" id="save">Save and show flag</button>
-      <button type="button" class="btn btn-s" id="demo-case">Fill in a demo case</button>
+      {% if demo %}<button type="button" class="btn btn-s" id="demo-case">Fill in a demo case</button>{% endif %}
       <button type="button" class="btn btn-s" id="clear-form">Clear form</button>
     </div>
   </form>
@@ -120,8 +128,8 @@
       <p class="hint" id="oc-rule"></p>
     </div>
     <div class="btnrow">
-      <a class="btn btn-s hidden" id="doc-consent" target="_blank" rel="noopener">Draft consent form</a>
-      <a class="btn btn-s hidden" id="doc-referral" target="_blank" rel="noopener">Draft referral letter</a>
+      <a class="btn btn-s hidden printout" id="doc-consent">Draft consent form</a>
+      <a class="btn btn-s hidden printout" id="doc-referral">Draft referral letter</a>
       <button type="button" class="btn btn-s" id="update-now">Update this case</button>
       <button type="button" class="btn btn-p" id="next">Record next case</button>
     </div>
@@ -152,7 +160,7 @@
     <p class="hint">Any complaint in the book for this day that is not listed here is missing from PDTS.</p>
     <div class="fld"><label for="ob-day">Day in the OB</label><input id="ob-day" type="date"></div>
     <p id="ob-day-list" role="status"></p></div>
-  <div class="panel"><h2>Monthly report</h2>
+  <div class="panel commander"><h2>Monthly report</h2>
     <p class="hint">One page of totals to print or save as PDF. Small numbers are hidden.</p>
     <div class="fld"><label for="month">Month</label><select id="month"></select></div>
     <div class="btnrow"><button type="button" class="btn btn-g" id="open-report">Open monthly report</button></div></div>
@@ -163,17 +171,20 @@
       <thead><tr><th>Reference</th><th>Date</th><th>OB entry</th><th>Offence or matter</th><th>Review flag</th><th>Held</th><th>Follow-up</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody id="log"></tbody></table></div>
     <p class="hint" id="log-empty"></p>
-    <div class="btnrow">
+    <div class="btnrow commander">
       <button type="button" class="btn btn-g" id="exp-register">Export station register (CSV)</button>
       <button type="button" class="btn btn-s" id="exp-cases">Export case data (CSV)</button>
-      <button type="button" class="btn btn-d" id="reset">Reset demo data</button>
+      {% if demo %}<button type="button" class="btn btn-d" id="reset">Reset demo data</button>{% endif %}
     </div>
-    <p class="hint">Exports leave out references, OB numbers, exact ages, dates and descriptions. Counts below 5 are hidden.</p>
+    <p class="hint commander">Exports leave out references, OB numbers, exact ages, dates and descriptions. Counts below 5 are hidden.</p>
   </div>
 </section>
 
-<footer>Every case is recorded. Officers, the ODPP and the courts decide.<br><span id="versions"></span></footer>
-</main>
+{% if not demo %}{% include "_settings.html" %}
+{% endif %}<footer>Every case is recorded. Officers, the ODPP and the courts decide.<br><span id="versions"></span></footer>
+</main></div>
+
+<dialog id="viewer" aria-label="Printout"><div class="btnrow"><button type="button" class="btn btn-p" id="viewer-print">Print</button><button type="button" class="btn btn-s" id="viewer-close">Close</button></div><iframe id="viewer-frame" title="Printout"></iframe></dialog>
 
 <dialog id="dlg" aria-labelledby="dlg-title"><form id="dlg-form" novalidate>
   <h2 id="dlg-title"></h2><p id="dlg-text"></p>

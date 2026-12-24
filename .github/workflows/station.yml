@@ -1,0 +1,31 @@
+# Builds the station version on a Windows machine and tests the finished program.
+# The result is kept for 30 days under "Artifacts". It holds no case data.
+name: Station version (Windows)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths-ignore: ['**.png', 'README.md']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements-station.txt
+      - run: python -m pip install -r requirements-station.txt
+      - run: python build_station.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDTS-station
+          path: |
+            dist/PDTS-station.zip
+            dist/PDTS-station.zip.sha256.txt
+          retention-days: 30
+          if-no-files-found: error

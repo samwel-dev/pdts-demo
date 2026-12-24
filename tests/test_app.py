@@ -12,7 +12,8 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-import app as pdts
+import app as demo
+import core as pdts
 import privacy
 import rules
 
@@ -28,6 +29,7 @@ def new(**k):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        pdts.STORE = demo.DemoStore()
         self.c = pdts.app.test_client()
 
     def add(self, code=200, **k):
@@ -45,7 +47,7 @@ class Base(unittest.TestCase):
 
     def db(self):
         with self.c.session_transaction() as s:
-            return sqlite3.connect(os.path.join(pdts.DEMO_DIR, 'v%s_%s.db' % (pdts.SCHEMA_VERSION, s['sid'])))
+            return sqlite3.connect(os.path.join(demo.DEMO_DIR, 'v%s_%s.db' % (pdts.SCHEMA_VERSION, s['sid'])))
 
     def export(self, kind, station='THK001'):
         r = self.c.get('/api/export/%s?station_id=%s' % (kind, station))
@@ -338,7 +340,7 @@ class Security(Base):
 
     @unittest.skipIf(os.name == 'nt', 'Windows uses per-user temp folders')
     def test_demo_folder_is_private(self):
-        self.assertEqual(os.stat(pdts.DEMO_DIR).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(demo.DEMO_DIR).st_mode & 0o777, 0o700)
 
 
 if __name__ == '__main__':

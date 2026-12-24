@@ -10,7 +10,6 @@ td{height:34px}
 .stamp{border:2px dashed #999;color:#777;width:130px;height:90px;display:flex;align-items:center;justify-content:center;font-size:12px;margin:18px 0 0 auto}
 .foot{border-top:1px solid #bbb;margin-top:22px;padding-top:8px;font-size:12px;font-weight:600}
 .screen{background:#fff7e0;border:1px solid #e0c97a;padding:10px 12px;font-size:13px}
-.screen button{font:inherit;font-weight:600;padding:6px 16px;margin-right:8px;cursor:pointer}
 @media print{.screen{display:none}body{padding:0}}
 .report{font-size:13px;line-height:1.4}.report h1{margin:4px 0 10px}.report h2{font-size:14px;color:#1B3A5C;margin:12px 0 4px}
 .report p{margin:6px 0}.report ul,.report ol{margin:0;padding-left:20px}

@@ -76,3 +76,10 @@ dialog{max-height:94vh;overflow:auto}
 #dlg-progress,.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
 @media(max-width:700px){#dlg-progress,.pair{grid-template-columns:1fr}}
 td .btnrow{margin:0;gap:6px;flex-wrap:nowrap}
+.narrow{max-width:680px}.gate-title{text-align:center;color:var(--navy);font-size:30px;margin-top:20px}.center{text-align:center}
+.gate .fld{margin-top:14px}.gate .grid .fld{margin-top:0}.gate ul{margin:0 0 4px 20px}.gate .checks{margin-top:16px}
+.link{border:none;background:none;color:var(--blue);text-decoration:underline;font:inherit;cursor:pointer;padding:0}
+.code{font:700 22px/1.7 Consolas,'Courier New',monospace;letter-spacing:1px;text-align:center;background:var(--wash);border:1px solid var(--line);border-radius:5px;padding:10px;margin:12px 0;user-select:text}
+#station-name{font-weight:700;margin-right:8px}.three{grid-template-columns:2fr 1fr 1fr}.tall{max-height:380px;overflow:auto}
+#viewer{max-width:900px;width:94%;height:94vh;padding:14px}#viewer[open]{display:flex;flex-direction:column}#viewer .btnrow{margin:0 0 10px}#viewer iframe{flex:1;border:1px solid var(--line);width:100%;background:#fff}
+@media(max-width:700px){.three{grid-template-columns:1fr}}
