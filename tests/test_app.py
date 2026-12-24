@@ -61,7 +61,26 @@ class Records(Base):
         ref = out['record']['ref']
         self.put(ref, action='update', referral='kept', status='Closed')
         self.assertEqual(self.rows()[0]['ob_status'], 'Pending')     # closing a case does not clear it
-        self.assertEqual(self.put(ref, action='ob_made')['record']['ob_status'], 'Made')
+        self.assertEqual(self.put(ref, action='ob_made', ob_number=12)['record']['ob_status'], 'Made')
+
+    def test_ob_number_is_needed_checked_and_can_be_corrected(self):
+        today = pdts.now().date()
+        ref = self.add()['record']['ref']
+        for bad in ({}, {'ob_number': 0}, {'ob_number': '12'}, {'ob_number': True}, {'ob_number': 10000}, {'ob_number': 3, 'ob_date': 'x'},
+                    {'ob_number': 3, 'ob_date': 5}, {'ob_number': 3, 'ob_date': '2999-01-01'}, {'ob_number': 3, 'ob_date': '2020-01-01'}):
+            with self.subTest(bad):
+                self.put(ref, 400, action='ob_made', **bad)
+                self.add(400, ob_made=True, **bad)
+        self.assertEqual(self.rows()[0]['ob_status'], 'Pending')
+        r = self.add(ob_made=True, ob_number=41)['record']
+        self.assertEqual((r['ob_status'], r['ob_number'], r['ob_date']), ('Made', 41, today.isoformat()))
+        before = (today - datetime.timedelta(days=1)).isoformat()
+        r2 = self.put(r['ref'], action='ob_made', ob_number=14, ob_date=before)['record']
+        self.assertEqual((r2['ob_number'], r2['ob_date'], r2['ob_made_at']), (14, before, r['ob_made_at']))
+        self.assertIsNone(self.add(ob_number=9)['record']['ob_number'])            # not ticked, so not made
+        db = self.db()
+        self.assertIn('41', db.execute("SELECT old_value FROM audit WHERE ref = ? AND action = 'OB_MADE'", (r['ref'],)).fetchone()[0])
+        db.close()
 
     def test_browser_cannot_choose_the_flag_or_reference(self):
         r = self.add(offences=['rape'], flag='ADR', ref='X', ob_status='Made', rule='R10')['record']
@@ -84,7 +103,7 @@ class Records(Base):
 
     def test_updates(self):
         ref = self.add()['record']['ref']
-        self.put('PDTS/THK/2026/999', 404, action='ob_made')
+        self.put('PDTS/THK/2026/999', 404, action='ob_made', ob_number=1)
         for bad in ({'action': 'delete'}, {'action': ['update']}, {}, {'custody': 'made up'}, {'custody': ['bond']},
                     {'referral': 5}, {'status': 'Gone'}, {'status': ['Closed']}, {'date': 'soon', 'custody': 'bond'},
                     {'date': '2020-01-01', 'custody': 'bond'}, {'date': '2999-01-01', 'custody': 'bond'},
@@ -134,7 +153,7 @@ class Records(Base):
 
     def test_audit_uses_server_time_and_cannot_be_changed(self):
         ref = self.add()['record']['ref']
-        self.put(ref, action='ob_made', timestamp='1999-01-01')
+        self.put(ref, action='ob_made', ob_number=12, timestamp='1999-01-01')
         db = self.db()
         rows = db.execute('SELECT timestamp, action, old_value, new_value FROM audit WHERE ref = ?', (ref,)).fetchall()
         self.assertEqual([r[1] for r in rows], ['CREATED', 'OB_MADE'])
@@ -189,10 +208,10 @@ class Privacy(Base):
 
     def test_exports_leave_out_identifying_details(self):
         for age in (11, 30, 31, 32, 33, 34):
-            self.add(age=age, description='secretword', officer='Sgt Secretofficer')
+            self.add(age=age, description='secretword', officer='Sgt Secretofficer', ob_made=True, ob_number=7531)
         for kind in ('cases', 'register'):
             out = str(self.export(kind))
-            for secret in ('secretword', 'Secretofficer', 'PDTS/THK', pdts.now().date().isoformat(), "'11'", "'30'"):
+            for secret in ('secretword', 'Secretofficer', '7531', 'PDTS/THK', pdts.now().date().isoformat(), "'11'", "'30'"):
                 self.assertNotIn(secret, out)
 
     def test_case_export_never_has_fewer_than_five_alike(self):
@@ -224,6 +243,32 @@ class Privacy(Base):
         got = held_part()
         self.assertFalse(set(got.values()) & {'1', '2', '3', '4'})
         self.assertNotIn('Could not pay bail or find a surety', got)
+
+    def month(self, station, month, code=200):
+        r = self.c.get('/report/monthly?station_id=%s&month=%s' % (station, month))
+        self.assertEqual(r.status_code, code)
+        return r.get_data(as_text=True)
+
+    def test_monthly_report(self):
+        this = pdts.now().date().replace(day=1)
+        last = (this - datetime.timedelta(days=1)).isoformat()[:7]
+        page = self.month('NKU001', last)
+        self.assertIn('Cases recorded: <b>28</b>', page)
+        self.assertIn('held in <b>11</b> and not held in <b>6</b>', page)
+        self.assertNotIn('has not finished', page)
+        for secret in ('PDTS/NKU', 'J. Doe', 'Fence damaged'):
+            self.assertNotIn(secret, page)
+        for i in range(3):
+            self.add(officer='Sgt Secretofficer', description='secretword', ob_made=True, ob_number=7531)
+        page = self.month('THK001', this.isoformat()[:7])
+        self.assertIn('&lt;5', page)
+        self.assertIn('too few cases', page)
+        self.assertIn('has not finished', page)
+        self.assertFalse(re.search('<table|Secretofficer|secretword|7531|May suit ADR', page))
+        self.assertIn('No cases were recorded', self.month('NYR001', last))
+        for bad in ('', '2026-13', '2999-01', "2026-01'", '2026-1'):
+            self.month('THK001', bad, 400)
+        self.month('nope', last, 400)
 
     def test_hidden_counts_cannot_be_worked_out(self):
         for counts in itertools.product(range(9), repeat=3):
@@ -261,6 +306,13 @@ class Security(Base):
         self.assertIn('OB entry required', page)
         consent = self.c.get('/doc/consent/' + self.add()['record']['ref']).get_data(as_text=True)
         self.assertNotIn('<input', consent)
+
+    def test_guide_always_says_the_ob_comes_first(self):
+        for r in (pdts.RULES, rules.load('/does/not/exist')):
+            with mock.patch.object(pdts, 'RULES', r):
+                page = self.c.get('/guide').get_data(as_text=True)
+                self.assertIn('Every report goes in the Occurrence Book', page)
+                self.assertIn('OB entry required', page)
 
     def test_documents_match_the_flag(self):
         for k, consent, referral in (({}, 200, 200), ({'offences': ['rape']}, 404, 404), ({'offences': ['bribery']}, 404, 404),

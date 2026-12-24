@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>PDTS draft {{ case.ref }}</title>
+<title>{% block title %}PDTS draft {{ case.ref }}{% endblock %}</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/print.css">
 <script src="/static/print.js" defer></script>
 </head>
 <body>
-<p class="screen"><button type="button" id="print">Print</button> Draft for the officer to check. Names are written in by hand after printing. PDTS does not store them.</p>
-<p class="sample">SAMPLE DOCUMENT — DEMO, INVENTED DATA</p>
+<p class="screen"><button type="button" id="print">Print</button> {% block tip %}Draft for the officer to check. Names are written in by hand after printing. PDTS does not store them.{% endblock %}</p>
+{% block sample %}<p class="sample">SAMPLE DOCUMENT — DEMO, INVENTED DATA</p>{% endblock %}
 {% block body %}{% endblock %}
-<p class="foot">{{ ob_notice }} Case reference: {{ case.ref }}</p>
+<p class="foot">{{ ob_notice }} {% block foot %}Case reference: {{ case.ref }}{% endblock %}</p>
 </body>
 </html>

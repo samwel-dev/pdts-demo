@@ -16,6 +16,8 @@ const fill = (parent, kids) => parent.replaceChildren(...kids);
 const list = (parent, items) => fill(parent, items.map(t => el('li', {textContent: t})));
 const options = (items, first) => (first == null ? [] : [el('option', {value: '', textContent: first})])
   .concat(items.map(i => el('option', {value: i.id, textContent: i.label})));
+const localDay = () => today || new Date().toLocaleDateString('en-CA');
+const obText = r => r.ob_number + ' of ' + r.ob_date;
 const flagLabel = id => (cfg.flags.find(f => f.id === id) || {label: id}).label;
 
 function message(box, text) { box.textContent = text || ''; show(box, !!text); }
@@ -130,6 +132,8 @@ function drawForm() {
   }));
   show($('fld-other'), chosen.includes('other'));
   show($('fld-value'), asksValue());
+  show($('ob-fields'), $('ob_made').checked);
+  if ($('ob_made').checked && !$('ob_date').value) $('ob_date').value = localDay();
   show($('adr-set'), cfg.adr.some(asksAdr));
   cfg.adr.forEach(c => show($('fld-adr-' + c.id), asksAdr(c)));
   $('adr-hint').textContent = cfg.adr.every(asksAdr) ? 'Either side may refuse. ADR is only flagged when every condition is met.'
@@ -167,6 +171,7 @@ async function saveCase(ev) {
     safeguards[q.id] = answerTo(q.id);
     need(!safeguards[q.id], 'an answer to “' + q.text + '”', document.querySelector('input[name="' + q.id + '"]'), $('row-' + q.id));
   }
+  need($('ob_made').checked && !$('ob_number').value, 'the OB number', $('ob_number'));
   if (missing.length) return wrong('Still needed: ' + missing.map(m => m[0]).join('; ') + '.', missing[0][1]);
   const adr = {};
   for (const c of cfg.adr) if (asksAdr(c) && $('adr-' + c.id).value) adr[c.id] = $('adr-' + c.id).value;
@@ -176,7 +181,8 @@ async function saveCase(ev) {
       station_id: $('station').value, officer: $('officer').value, offences: chosen,
       other_specify: $('other_specify').value, value: asksValue() ? numberOrNull('value') : null, age: numberOrNull('age'),
       gender: $('gender').value, vulnerabilities: [...document.querySelectorAll('input[name="vuln"]:checked')].map(i => i.value),
-      safeguards, adr, third_party: $('third_party').checked, ob_made: $('ob_made').checked, description: $('description').value});
+      safeguards, adr, third_party: $('third_party').checked, ob_made: $('ob_made').checked,
+      ob_number: numberOrNull('ob_number'), ob_date: $('ob_date').value, description: $('description').value});
     showResult(out, '✓ Record saved: ' + out.record.ref);
     clearForm();
     refresh();
@@ -204,9 +210,10 @@ function showResult(out, title) {
 
 function drawOb() {
   const made = current.ob_status === 'Made';
-  $('ob-state').textContent = made ? 'OB entry: made.' : 'OB entry: PENDING.';
+  $('ob-state').textContent = made ? 'OB entry made: number ' + obText(current) + '.' : 'OB entry: PENDING.';
   $('ob-box').classList.toggle('done', made);
-  show($('ob-now'), !made);
+  $('ob-now').textContent = made ? 'Correct OB number' : 'Enter OB number';
+  $('ob-now').className = made ? 'btn btn-s small' : 'btn btn-p';
 }
 
 function drawDocs(out) {
@@ -246,13 +253,18 @@ async function openDialog(ref, action) {
   let out = null;
   if (action === 'update') try { out = await api('/api/records/' + encodeURI(ref)); } catch (e) { message($('page-error'), e.message); return; }
   const text = {
-    ob_made: ['Mark OB entry as made', 'Confirm that the Occurrence Book entry for ' + ref + ' has been made.'],
+    ob_made: ['OB entry for ' + ref, 'Copy the number and date from the Occurrence Book.'],
     update: ['Update ' + ref, 'The original flag and the OB entry stay on record. Every change is logged.'],
     reset: ['Reset demo data', 'This removes your records and puts the invented sample cases back.'],
   }[action];
   $('dlg-title').textContent = text[0]; $('dlg-text').textContent = text[1];
   message($('dlg-error'), '');
   show($('dlg-fields'), !!out);
+  show($('dlg-ob'), action === 'ob_made');
+  if (action === 'ob_made') {
+    const r = rows.find(x => x.ref === ref) || current;
+    $('dlg-ob-number').value = r.ob_number || ''; $('dlg-ob-date').value = r.ob_date || r.date; $('dlg-ob-date').max = localDay();
+  }
   if (out) {
     const r = out.record;
     cfg.progress.forEach(c => { $('pr-' + c.id).value = r[c.id]; });
@@ -261,11 +273,11 @@ async function openDialog(ref, action) {
     if (r.status === 'Open') status.push(['Closed', 'Closed']);
     if (r.status !== 'Escalated' && out.can_escalate) status.push(['Escalated', 'Escalate to the formal process']);
     fill($('dlg-status'), status.map(([value, textContent]) => el('option', {value, textContent})));
-    $('dlg-date').min = r.date; $('dlg-date').max = $('dlg-date').value = today || new Date().toLocaleDateString('en-CA');
+    $('dlg-date').min = r.date; $('dlg-date').max = $('dlg-date').value = localDay();
     $('dlg-notes').value = r.notes;
     drawHeld(); drawStatus();
   }
-  $('dlg-ok').textContent = out ? 'Save' : 'Confirm';
+  $('dlg-ok').textContent = action === 'reset' ? 'Confirm' : 'Save';
   dialogSave = async () => {
     if (action === 'reset') return api('/api/records', 'DELETE');
     const data = {action, officer: $('officer').value};
@@ -274,6 +286,7 @@ async function openDialog(ref, action) {
       if (!heldNow()) data.held_reason = '';
       Object.assign(data, {status: $('dlg-status').value, date: $('dlg-date').value, notes: $('dlg-notes').value});
     }
+    if (action === 'ob_made') Object.assign(data, {ob_number: numberOrNull('dlg-ob-number'), ob_date: $('dlg-ob-date').value});
     const saved = await send('/api/records/' + encodeURI(ref), 'PUT', data);
     if (current && current.ref === ref) { current = saved.record; drawOb(); drawDocs(saved); $('saved').textContent = '✓ Updated: ' + ref + ' · ' + current.status; }
   };
@@ -319,21 +332,35 @@ function bars(box, items, total) {
   }));
 }
 
+// Long lists show the first five, so they never bury the rest of the page.
+function drawItems(box, items) {
+  const rest = items.slice(5);
+  fill(box, items.slice(0, 5));
+  if (rest.length) box.append(el('details', {}, el('summary', {textContent: 'Show ' + rest.length + ' more'}), ...rest));
+}
+
 function drawDash() {
   const none = !$('station').value;
   const divert = rows.filter(r => DIVERT.includes(r.flag));
   const known = divert.filter(r => r.custody), held = known.filter(r => cfg.held.includes(r.custody));
-  const pending = rows.filter(r => r.ob_status === 'Pending');
-  const due = rows.filter(r => r.status === 'Open' && r.follow_up_date && r.follow_up_date <= today);
+  const oldest = key => (a, b) => a[key].localeCompare(b[key]);
+  const pending = rows.filter(r => r.ob_status === 'Pending').sort(oldest('created_at'));
+  const due = rows.filter(r => r.status === 'Open' && r.follow_up_date && r.follow_up_date <= today).sort(oldest('follow_up_date'));
   $('m-total').textContent = none ? '–' : rows.length;
   $('m-divert').textContent = none ? '–' : divert.length + (rows.length ? ' (' + Math.round(divert.length / rows.length * 100) + '%)' : '');
   $('m-held').textContent = known.length ? held.length + ' of ' + known.length : '–';
   $('m-held-text').textContent = 'Of these, held' + (divert.length > known.length ? ' (' + (divert.length - known.length) + ' not recorded yet)' : '');
   $('m-ob').textContent = none ? '–' : pending.length;
   show($('ob-panel'), pending.length > 0);
-  fill($('ob-list'), pending.map(r => item(r, 'Recorded ' + r.date, ['Mark OB entry as made', 'ob_made'])));
+  drawItems($('ob-list'), pending.map(r => item(r, 'Recorded ' + r.date, ['Enter OB number', 'ob_made'])));
+  const book = {};
+  rows.filter(r => r.ob_number).forEach(r => { (book[obText(r)] = book[obText(r)] || []).push(r); });
+  const same = Object.values(book).filter(x => x.length > 1).flat();
+  show($('same-panel'), same.length > 0);
+  drawItems($('same-list'), same.map(r => item(r, 'OB number ' + obText(r), ['Correct OB number', 'ob_made'])));
+  drawMonths(); drawObDay();
   show($('due-panel'), due.length > 0);
-  fill($('due-list'), due.map(r => item(r, 'Due ' + r.follow_up_date + ' · ' + flagLabel(r.flag), ['Update', 'update'])));
+  drawItems($('due-list'), due.map(r => item(r, 'Due ' + r.follow_up_date + ' · ' + flagLabel(r.flag), ['Update', 'update'])));
   bars($('bars'), cfg.flags.slice().reverse().map(f => [f.label, rows.filter(r => r.flag === f.id).length]), rows.length);
   const why = cfg.progress.find(c => c.id === 'held_reason');
   bars($('held-bars'), held.length ? [...(why ? why.options : []), {id: '', label: 'Reason not recorded'}]
@@ -342,13 +369,30 @@ function drawDash() {
   drawLog();
 }
 
+// Last month first: a finished month is the one to share.
+function drawMonths() {
+  if (!today || $('month').options.length) return;
+  const [y, m] = today.split('-').map(Number), names = [];
+  for (let i = 1; i <= 12; i++) names.push(new Date(Date.UTC(y, m - 1 - i, 1)));
+  names.push(new Date(Date.UTC(y, m - 1, 1)));
+  fill($('month'), names.map((d, i) => el('option', {value: d.toISOString().slice(0, 7),
+    textContent: d.toLocaleDateString('en-GB', {month: 'long', year: 'numeric', timeZone: 'UTC'}) + (i === 12 ? ' (not finished)' : '')})));
+}
+
+function drawObDay() {
+  if (!$('ob-day').value && today) $('ob-day').value = today;
+  const found = rows.filter(r => r.ob_number && r.ob_date === $('ob-day').value).map(r => r.ob_number).sort((a, b) => a - b);
+  $('ob-day-list').textContent = !$('station').value ? 'Choose a station first.'
+    : found.length ? 'In PDTS: OB numbers ' + found.join(', ') + '.' : 'No OB numbers are recorded in PDTS for this day.';
+}
+
 function drawLog() {
   const q = $('search').value.trim().toLowerCase();
-  const found = rows.filter(r => [r.ref, r.officer, r.status, flagLabel(r.flag), ...r.offence_labels].join(' ').toLowerCase().includes(q));
+  const found = rows.filter(r => [r.ref, r.ob_number ? 'OB ' + obText(r) : '', r.officer, r.status, flagLabel(r.flag), ...r.offence_labels].join(' ').toLowerCase().includes(q));
   const td = (...k) => el('td', {}, ...k);
   const button = (r, label, onclick) => { const b = el('button', {type: 'button', className: 'btn btn-s small', textContent: label, onclick}); b.setAttribute('aria-label', label + ' ' + r.ref); return b; };
   fill($('log'), found.map(r => el('tr', {}, td(el('b', {textContent: r.ref})), td(r.date),
-    td(el('span', {className: r.ob_status.toLowerCase(), textContent: r.ob_status})),
+    td(el('span', {className: r.ob_status.toLowerCase(), textContent: r.ob_number ? 'No. ' + r.ob_number : r.ob_status})),
     td(r.offence_labels.join('; ')), td(el('span', {className: 'pill f-' + r.flag, textContent: flagLabel(r.flag)})),
     td(!r.custody ? '—' : cfg.held.includes(r.custody) ? 'Yes' : 'No'), td(r.status === 'Open' && r.follow_up_date || '—'), td(r.status),
     td(el('div', {className: 'btnrow'}, button(r, 'Open', () => openCase(r.ref)), button(r, 'Update', () => openDialog(r.ref, 'update')))))));
@@ -398,6 +442,11 @@ $('end-shift').addEventListener('click', () => { if (!okToLose()) return; $('off
 $('nb-desk').addEventListener('click', () => view('desk'));
 $('nb-dash').addEventListener('click', () => view('dash'));
 $('search').addEventListener('input', drawLog);
+$('ob-day').addEventListener('change', drawObDay);
+$('open-report').addEventListener('click', () => {
+  if (!$('station').value) { alert('Choose a station first.'); return; }
+  window.open('/report/monthly?station_id=' + encodeURIComponent($('station').value) + '&month=' + $('month').value, '_blank', 'noopener');
+});
 $('exp-register').addEventListener('click', () => exportFile('register'));
 $('exp-cases').addEventListener('click', () => exportFile('cases'));
 $('reset').addEventListener('click', () => openDialog('', 'reset'));

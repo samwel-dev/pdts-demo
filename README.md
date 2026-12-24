@@ -45,7 +45,7 @@ An officer records the facts of a complaint. PDTS keeps three things apart:
 
 Someone who may be at risk is never asked about ADR: once a safety question is answered "Yes", or the person complained against is under 18, the willingness questions disappear.
 
-Each result says why the flag was given and shows whether the OB entry is **Made** or **Pending**. Pending entries stay on a reminder list until they are made. An officer who disagrees with a flag can escalate the case; the original flag stays on record.
+Each result says why the flag was given and shows whether the OB entry is **Made** or **Pending**. Marking it as made needs the OB number and date. Pending entries stay on a reminder list until then. An officer who disagrees with a flag can escalate the case; the original flag stays on record.
 
 ### What happened next
 
@@ -60,6 +60,16 @@ Later, an officer can use **Update** to record:
 | Date of each step | Shows how long each route takes |
 
 The main figure in the commander's view is **how many people were held in cases that may have suited ADR or civil referral, and why**. These answers never change the flag. PDTS does not say that holding anyone was wrong.
+
+### Checking against the Occurrence Book
+
+- **Compare with the Occurrence Book:** choose a day to list the OB numbers PDTS holds. A complaint in the book that is not on the list is missing from PDTS. PDTS cannot see the book, so a person makes this comparison.
+- PDTS points out any OB number used for more than one case. A wrong number can be corrected, and the change is logged.
+
+### Printouts
+
+- **Monthly report:** one page of station totals for a chosen month, to print or save as PDF. It opens on the last finished month and has the same small-count protection as the exports. In the demo, choose Nakuru Central to see a full month of invented cases.
+- **Officer guide:** one page for the front desk, at `/guide`. Its questions and flag wording come from `rules.toml`.
 
 ### Made for a busy front desk
 
@@ -108,6 +118,14 @@ All screenshots show invented sample data.
 
 ![PDTS case log](case-log.png)
 
+**Monthly report (invented figures)**
+
+![PDTS monthly report](monthly-report.png)
+
+**Officer guide**
+
+![PDTS officer guide](officer-guide.png)
+
 **Sample referral letter (a draft for the officer to review)**
 
 ![PDTS sample referral letter](referral-letter.png)
@@ -138,7 +156,7 @@ PDTS is designed around existing Kenyan law rather than proposing new policy:
 - Text fields refuse phone numbers, ID numbers, vehicle registrations and email addresses. They warn about possible names, but **cannot catch every name**, so officers must not type them.
 - The officer's name or badge number is recorded for accountability. "End shift" clears it. There is no login yet, so it is not proof of who made an entry.
 - No drafts are kept in the browser.
-- Exports leave out references, exact ages, dates and descriptions. Custody and family answers appear only as station totals, never on a case line. Counts below 5 are hidden, along with others that would reveal them. Case lines are hidden step by step until at least five look alike. Someone who compares several exports over time, or already knows a lot about a case, could still learn something, so share exports with care.
+- OB numbers can lead back to a person in the book, so they are shown on screen only and never appear in exports, reports or letters. Exports leave out references, exact ages, dates and descriptions. Custody and family answers appear only as station totals, never on a case line. Counts below 5 are hidden, along with others that would reveal them. Case lines are hidden step by step until at least five look alike. Someone who compares several exports or monthly reports over time, or already knows a lot about a case, could still learn something, so share exports with care.
 - Every change is written to an audit log with the server's time. The app cannot edit or delete that log.
 - **In this public demo**, each visitor gets a private temporary database, deleted about three hours after last use.
 

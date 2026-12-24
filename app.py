@@ -43,9 +43,9 @@ HOSTS = {h.strip().lower() for h in os.environ.get('PDTS_HOSTS', '').split(',') 
 if not HOSTS and not HOSTED:
     HOSTS = {'127.0.0.1', 'localhost'}
 
-APP_VERSION = '1.2.0-demo'
-SCHEMA_VERSION = '3'
-MAX_RECORDS = 60            # per visitor session
+APP_VERSION = '1.3.0-demo'
+SCHEMA_VERSION = '4'
+MAX_RECORDS = 100           # per visitor session, including the sample cases
 SESSION_TTL = 3 * 3600      # temp databases older than this are deleted
 PURGE_EVERY = 600
 MAX_FIELD_LEN = 2000
@@ -104,6 +104,7 @@ CREATE TABLE logs (
     safeguards TEXT NOT NULL, flag TEXT NOT NULL, rule TEXT NOT NULL, reasons TEXT NOT NULL,
     rules_version TEXT NOT NULL,
     ob_status TEXT NOT NULL CHECK (ob_status IN ('Pending', 'Made')), ob_made_at TEXT NOT NULL,
+    ob_number INTEGER, ob_date TEXT NOT NULL,
     follow_up_date TEXT NOT NULL,
     custody TEXT NOT NULL, custody_date TEXT NOT NULL, held_reason TEXT NOT NULL, family TEXT NOT NULL,
     referral TEXT NOT NULL, referral_date TEXT NOT NULL,
@@ -162,8 +163,10 @@ def create_db(path):
         seed = json.load(f)
     if not RULES.error:                      # the sample cases use its offence names
         with connect(part) as conn:
+            last_month = now().replace(day=1) - datetime.timedelta(days=1)
             for s in seed:
-                when = now() - datetime.timedelta(days=s['days_ago'])
+                when = last_month.replace(day=s['last_month_day']) if 'last_month_day' in s \
+                    else now() - datetime.timedelta(days=s['days_ago'])
                 ref = insert_case(conn, check_case(s), when)
                 if s.get('update'):
                     change_case(conn, ref, {'action': 'update', 'officer': s['officer'], **s['update']},
@@ -278,6 +281,7 @@ def check_case(d):
     case['adr'] = answers(d.get('adr', {}), {k: c['options'] for k, c in r['adr'].items()}, 'ADR questions')
     case['third_party'] = d.get('third_party') is True
     case['ob_made'] = d.get('ob_made') is True
+    case['ob_number'], case['ob_date'] = d.get('ob_number'), d.get('ob_date')
     case['description'] = private_text(d, 'description', 'Brief description')
     return case
 
@@ -291,6 +295,26 @@ def audit(conn, when, ref, officer, action, old, new):
     conn.execute('INSERT INTO audit (timestamp, ref, officer, action, old_value, new_value) VALUES (?,?,?,?,?,?)',
                  (when.isoformat(timespec='seconds'), ref, officer, action,
                   json.dumps(old, ensure_ascii=False), json.dumps(new, ensure_ascii=False)))
+
+
+def a_date(v, label):
+    try:
+        return datetime.date.fromisoformat(v).isoformat()
+    except (TypeError, ValueError):
+        raise Invalid('Enter a valid date: ' + label)
+
+
+def ob_entry(d, reported, when):
+    """The entry's number and date, so a commander can find it in the Occurrence Book.
+
+    OB numbers start again at 1 each midnight, so the date is part of the number.
+    """
+    number = whole(d.get('ob_number'), 'OB number', 1, 9999)
+    date = a_date(d.get('ob_date') or when.date().isoformat(), 'OB entry date')
+    earliest = (datetime.date.fromisoformat(reported) - datetime.timedelta(days=7)).isoformat()
+    if not earliest <= date <= when.date().isoformat():
+        raise Invalid('The OB entry date cannot be in the future, or more than 7 days before the report.')
+    return {'ob_status': 'Made', 'ob_number': number, 'ob_date': date}
 
 
 def insert_case(conn, case, when):
@@ -308,7 +332,8 @@ def insert_case(conn, case, when):
         'third_party': int(case['third_party']), 'description': case['description'], 'officer': case['officer'],
         'safeguards': result['safeguards'], 'flag': result['flag'], 'rule': result['rule'],
         'reasons': result['reasons'], 'rules_version': result['rules_version'],
-        'ob_status': 'Made' if case['ob_made'] else 'Pending', 'ob_made_at': stamp if case['ob_made'] else '',
+        'ob_status': 'Pending', 'ob_number': None, 'ob_date': '', 'ob_made_at': stamp if case['ob_made'] else '',
+        **(ob_entry(case, when.date().isoformat(), when) if case['ob_made'] else {}),
         'follow_up_date': (when.date() + datetime.timedelta(days=result['follow_up_days'])).isoformat()
         if result['follow_up_days'] else '',
         **dict.fromkeys(PROGRESS, ''), 'custody_date': '', 'referral_date': '',
@@ -317,7 +342,7 @@ def insert_case(conn, case, when):
     values = [json.dumps(v, ensure_ascii=False) if k in JSON_COLS else v for k, v in row.items()]
     conn.execute('INSERT INTO logs (%s) VALUES (%s)' % (','.join(row), ','.join('?' * len(row))), values)
     audit(conn, when, row['ref'], case['officer'], 'CREATED', {},
-          {k: row[k] for k in ('flag', 'rule', 'rules_version', 'ob_status')})
+          {k: row[k] for k in ('flag', 'rule', 'rules_version', 'ob_status', 'ob_number', 'ob_date')})
     return row['ref']
 
 
@@ -348,11 +373,7 @@ def progress_changes(old, d, when):
         raise Invalid('Before closing, record the result of the ADR or referral.')
     new.update(status=status, notes=notes)
 
-    day = d.get('date') or when.date().isoformat()
-    try:
-        day = datetime.date.fromisoformat(day).isoformat()
-    except (TypeError, ValueError):
-        raise Invalid('Enter a valid date.')
+    day = a_date(d.get('date') or when.date().isoformat(), 'date this happened')
     for key, date in (('custody', 'custody_date'), ('referral', 'referral_date'), ('status', 'closed_date')):
         if new[key] != old[key]:
             if not old['date'] <= day <= when.date().isoformat():
@@ -362,15 +383,14 @@ def progress_changes(old, d, when):
 
 
 def change_case(conn, ref, d, when):
-    """Mark the OB entry as made, or record what happened next. The flag is never rewritten."""
+    """Record the OB entry (or correct its number), or record what happened next. The flag is never rewritten."""
     old = conn.execute('SELECT * FROM logs WHERE ref = ?', (ref,)).fetchone()
     if not old:
         abort(404)
     officer, action = officer_name(d), d.get('action')
     if action == 'ob_made':
-        if old['ob_status'] == 'Made':
-            raise Invalid('The OB entry is already marked as made.')
-        new = {'ob_status': 'Made', 'ob_made_at': when.isoformat(timespec='seconds')}
+        new = ob_entry(d, old['date'], when)
+        new['ob_made_at'] = old['ob_made_at'] or when.isoformat(timespec='seconds')
     elif action == 'update':
         new = progress_changes(old, d, when)
     else:
@@ -631,19 +651,19 @@ def held_tables(cases, flags):
     counts, _ = privacy.protect(tally(
         group, [('held', 'Held'), ('not', 'Not held'), ('', 'Not recorded')],
         lambda c: 'held' if c['custody'] in held else 'not' if c['custody'] else ''))
-    out = [('Held, among cases that may suit ADR or civil referral', counts)]
+    results = tally(group, [*p['referral']['options'].items(), ('', 'Not recorded')], lambda c: c['referral'])
+    out = [('Held, among cases that may suit ADR or civil referral', counts),
+           ('Result of the ADR or referral (all these cases)', privacy.protect(results)[0])]
     if isinstance(counts['Held'], int) and counts['Held']:
-        for key, name in (('held_reason', 'Main reason held (same cases)'), ('family', 'Main earner or carer (same cases)')):
+        for key, name in (('held_reason', 'Main reason held (only those held)'), ('family', 'Main earner or carer (only those held)')):
             options = [*p[key]['options'].items(), ('', 'Not recorded')]
             out.append((name, privacy.protect(tally([c for c in group if c['custody'] in held], options, lambda c: c[key]))[0]))
     return out
 
 
-@app.route('/api/export/register')
-def export_register():
+def station_tables(cases):
+    """(total, [(table name, counts)]) with small counts hidden. Used by every summary."""
     r = RULES.data
-    with connect(db_file()) as conn:
-        station, cases = station_cases(conn)
     tables = {
         'Review flag': tally(cases, [(k, f['label']) for k, f in r['flag'].items()], lambda c: c['flag']),
         'Offence category': tally(cases, [(k, c['label']) for k, c in r['category'].items()],
@@ -655,20 +675,50 @@ def export_register():
     totals = {t for _, t in shown.values()}
     # If any table has to hide the total, no other table may give it away.
     total = totals.pop() if len(totals) == 1 else privacy.HIDDEN
-    tables = held_tables(cases, shown['Review flag'][0]) if total != privacy.HIDDEN else []
+    out = [(name, {k: privacy.HIDDEN for k in counts} if total == privacy.HIDDEN != own_total else counts)
+           for name, (counts, own_total) in shown.items()]
+    return total, out + (held_tables(cases, shown['Review flag'][0]) if total != privacy.HIDDEN else [])
+
+
+@app.route('/api/export/register')
+def export_register():
+    with connect(db_file()) as conn:
+        station, cases = station_cases(conn)
+    total, tables = station_tables(cases)
     rows = [['PDTS station register, invented demo cases'], ['Station', station['station_name']],
             ['Counts below %d are not shown. "%s" protects them.' % (privacy.SMALL, privacy.HIDDEN)], [],
             ['Total cases recorded', total]]
-    for name, (counts, own_total) in shown.items():
-        if total == privacy.HIDDEN and own_total != privacy.HIDDEN:
-            counts = {k: privacy.HIDDEN for k in counts}
-        rows += [[], [name, 'Count']] + [[k, v] for k, v in counts.items()]
     for name, counts in tables:
         rows += [[], [name, 'Count']] + [[k, v] for k, v in counts.items()]
     return download(rows, 'PDTS_register')
 
 
 # ------------------------------------------------------------ printed documents
+@app.route('/report/monthly')
+def monthly_report():
+    """One page of station totals for one month, by the date each case was recorded."""
+    today, month = now().date(), request.args.get('month', '')
+    if not re.fullmatch(r'20[0-9]{2}-(0[1-9]|1[0-2])', month) or month > today.isoformat()[:7]:
+        raise Invalid('Choose a month that has started.')
+    with connect(db_file()) as conn:
+        station, cases = station_cases(conn)
+    total, tables = station_tables([c for c in cases if c['date'][:7] == month])
+    return render_template(
+        'monthly.html', station=dict(station), today=today.isoformat(), total=total, small=privacy.SMALL,
+        hidden=privacy.HIDDEN, tables=dict(tables) if isinstance(total, int) and total else {},
+        month=datetime.date.fromisoformat(month + '-01').strftime('%B %Y'), part=month == today.isoformat()[:7],
+        rules_version=RULES.version, ob_notice=RULES.data['notice']['ob'])
+
+
+@app.route('/guide')
+def guide():
+    r = RULES.data
+    return render_template(
+        'guide.html', questions=[r['safeguard'][k]['question'] for k in rules.ASKED],
+        flags=[f for _, f in sorted(r['flag'].items(), key=lambda kv: -kv[1]['caution'])],
+        rules_version=RULES.version, ob_notice=r['notice']['ob'], ob_source=r['notice']['ob_source'])
+
+
 @app.route('/doc/<kind>/<path:ref>')
 def document(kind, ref):
     case, station = one_case(ref)

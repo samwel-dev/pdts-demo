@@ -41,7 +41,7 @@
       <li>Answer the five safeguard questions. “Not known” is always an acceptable answer.</li>
       <li>Save. PDTS shows a flag for review. You, the ODPP and the courts decide what happens.</li>
       <li>Later, use “Update” in the commander's view to record whether the person was held and how it ended.</li>
-    </ol></details>
+    </ol><p><a href="/guide" target="_blank" rel="noopener">Print the one-page officer guide</a></p></details>
     <div class="alert error hidden" id="form-error" role="alert"></div>
 
     <fieldset><legend>1. What is alleged</legend>
@@ -91,6 +91,11 @@
         <label><input type="checkbox" id="third_party"> Reported by a third party, not the victim</label>
         <label><input type="checkbox" id="ob_made"> The OB entry has been made</label>
       </div>
+      <div class="grid hidden" id="ob-fields">
+        <div class="fld"><label for="ob_number">OB number</label><input id="ob_number" type="number" inputmode="numeric" min="1" max="9999" step="1">
+          <div class="hint">The number in the book. It restarts at 1 each day.</div></div>
+        <div class="fld"><label for="ob_date">Date of the OB entry</label><input id="ob_date" type="date"></div>
+      </div>
     </fieldset>
 
     <div class="btnrow">
@@ -103,7 +108,7 @@
   <div class="hidden" id="result">
     <div class="alert ok" id="saved" role="status" tabindex="-1"></div>
     <div class="alert ob" id="ob-box"><b id="ob-text"></b> <span id="ob-state"></span>
-      <button type="button" class="btn btn-p" id="ob-now">Mark OB entry as made</button>
+      <button type="button" class="btn btn-p" id="ob-now">Enter OB number</button>
       <div class="hint" id="ob-source"></div></div>
     <div class="outcome" id="outcome">
       <div class="oc-label">Review flag</div>
@@ -124,14 +129,16 @@
 </section>
 
 <section id="v-dash" class="hidden">
-  <div class="panel attention hidden" id="ob-panel"><h2>OB entries still pending</h2><div id="ob-list"></div></div>
-  <div class="panel attention hidden" id="due-panel"><h2>Follow-ups due</h2><div id="due-list"></div></div>
   <div class="cards">
     <div class="card"><div class="n" id="m-total">–</div><div>Cases recorded</div></div>
     <div class="card hl"><div class="n" id="m-divert">–</div><div>May suit ADR or civil referral</div></div>
     <div class="card"><div class="n" id="m-held">–</div><div id="m-held-text">Of these, held</div></div>
     <div class="card"><div class="n" id="m-ob">–</div><div>OB entries pending</div></div>
   </div>
+  <div class="panel attention hidden" id="ob-panel"><h2>OB entries still pending</h2><div id="ob-list"></div></div>
+  <div class="panel attention hidden" id="due-panel"><h2>Follow-ups due</h2><div id="due-list"></div></div>
+  <div class="panel attention hidden" id="same-panel"><h2>Same OB number on more than one case</h2>
+    <p class="hint">Check the book. This can be right if one entry covers several reports.</p><div id="same-list"></div></div>
   <div class="two">
   <div class="panel"><h2>Review flags</h2>
     <p class="hint">Flags as first recorded.</p>
@@ -140,8 +147,18 @@
     <p class="hint">Cases that may suit ADR or civil referral where the person was still held.</p>
     <div id="held-bars"></div></div>
   </div>
+  <div class="two">
+  <div class="panel"><h2>Compare with the Occurrence Book</h2>
+    <p class="hint">Any complaint in the book for this day that is not listed here is missing from PDTS.</p>
+    <div class="fld"><label for="ob-day">Day in the OB</label><input id="ob-day" type="date"></div>
+    <p id="ob-day-list" role="status"></p></div>
+  <div class="panel"><h2>Monthly report</h2>
+    <p class="hint">One page of totals to print or save as PDF. Small numbers are hidden.</p>
+    <div class="fld"><label for="month">Month</label><select id="month"></select></div>
+    <div class="btnrow"><button type="button" class="btn btn-g" id="open-report">Open monthly report</button></div></div>
+  </div>
   <div class="panel"><h2>Case log</h2>
-    <div class="fld"><label for="search">Search by reference, offence, flag or officer</label><input id="search" type="search" autocomplete="off"></div>
+    <div class="fld"><label for="search">Search by reference, OB number, offence, flag or officer</label><input id="search" type="search" autocomplete="off"></div>
     <div class="scroll"><table>
       <thead><tr><th>Reference</th><th>Date</th><th>OB entry</th><th>Offence or matter</th><th>Review flag</th><th>Held</th><th>Follow-up</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody id="log"></tbody></table></div>
@@ -151,7 +168,7 @@
       <button type="button" class="btn btn-s" id="exp-cases">Export case data (CSV)</button>
       <button type="button" class="btn btn-d" id="reset">Reset demo data</button>
     </div>
-    <p class="hint">Exports leave out references, exact ages, dates and descriptions. Counts below 5 are hidden.</p>
+    <p class="hint">Exports leave out references, OB numbers, exact ages, dates and descriptions. Counts below 5 are hidden.</p>
   </div>
 </section>
 
@@ -161,6 +178,10 @@
 <dialog id="dlg" aria-labelledby="dlg-title"><form id="dlg-form" novalidate>
   <h2 id="dlg-title"></h2><p id="dlg-text"></p>
   <div class="alert error hidden" id="dlg-error" role="alert"></div>
+  <div class="pair" id="dlg-ob">
+    <div class="fld"><label for="dlg-ob-number">OB number</label><input id="dlg-ob-number" type="number" inputmode="numeric" min="1" max="9999" step="1"></div>
+    <div class="fld"><label for="dlg-ob-date">Date of the OB entry</label><input id="dlg-ob-date" type="date"></div>
+  </div>
   <div id="dlg-fields">
     <p class="hint">Fill in only what you know now. You can come back later.</p>
     <div id="dlg-progress"></div>
