@@ -34,30 +34,43 @@
 <section id="v-desk">
   <form class="panel" id="intake" novalidate>
     <h2>Record a case</h2>
-    <p class="lede">Make the OB entry as usual. This form records non-identifying facts for reporting.</p>
+    <p class="lede">Make the OB entry as usual, then record the facts here. Never type names, phone numbers or ID numbers.</p>
+    <details class="help"><summary>How to use this form</summary><ol>
+      <li>Choose the station and enter your name or badge number, once per shift.</li>
+      <li>Type what is alleged in your own words, such as “stolen phone” or “wizi”, and pick the match.</li>
+      <li>Answer the five safeguard questions. “Not known” is always an acceptable answer.</li>
+      <li>Save. PDTS shows a flag for review. You, the ODPP and the courts decide what happens.</li>
+      <li>Later, use “Update” in the commander's view to record whether the person was held and how it ended.</li>
+    </ol></details>
     <div class="alert error hidden" id="form-error" role="alert"></div>
 
     <fieldset><legend>1. What is alleged</legend>
-      <div class="grid">
+      <div class="fld"><label for="find">Type to search, in English or Kiswahili</label>
+        <input id="find" type="search" autocomplete="off" placeholder="For example: stolen phone, wizi, deni, boundary">
+        <div id="found" class="found" role="group" aria-label="Matching offences"></div>
+        <div class="hint" id="found-note" role="status"></div></div>
+      <details id="browse"><summary>Or choose from the full list</summary><div class="grid">
         <div class="fld"><label for="category">Category</label><select id="category"></select></div>
         <div class="fld"><label for="offence">Offence or matter</label><select id="offence"></select></div>
+      </div></details>
+      <div class="grid">
         <div class="fld full"><ul id="chosen" class="chips" aria-label="Offences chosen"></ul>
-          <div class="hint">For a mixed case, pick each matter in turn. Up to five.</div></div>
+          <div class="hint">For a mixed case, add each matter in turn. Up to five.</div></div>
         <div class="fld full hidden" id="fld-other"><label for="other_specify">Describe the offence (no names)</label><input id="other_specify" maxlength="2000" autocomplete="off"></div>
-        <div class="fld"><label for="value">Approximate value (KES)</label><input id="value" type="number" min="0" step="1">
+        <div class="fld hidden" id="fld-value"><label for="value">Approximate value (KES)</label><input id="value" type="number" inputmode="numeric" min="0" step="1">
           <div class="hint">Leave blank if not known. Enter 0 if no money or property is involved.</div></div>
       </div>
     </fieldset>
 
     <fieldset><legend>2. Person complained against</legend>
       <div class="grid">
-        <div class="fld"><label for="age">Age in years (estimate if not known)</label><input id="age" type="number" min="1" max="120" step="1"></div>
+        <div class="fld"><label for="age">Age in years (estimate if not known)</label><input id="age" type="number" inputmode="numeric" min="1" max="120" step="1"></div>
         <div class="fld"><label for="gender">Gender</label><select id="gender"></select></div>
       </div>
     </fieldset>
 
-    <fieldset><legend>3. Safeguard questions (every case)</legend>
-      <p class="hint">Ask privately where possible. If you are not sure, choose “Not known”.</p>
+    <fieldset><legend>3. Safety questions (every case)</legend>
+      <p class="hint">Ask in private, away from the other person. If you are not sure, choose “Not known”.</p>
       <div id="questions"></div>
     </fieldset>
 
@@ -65,15 +78,15 @@
       <div id="vulnerabilities" class="checks"></div>
     </fieldset>
 
-    <fieldset class="hidden" id="adr-set"><legend>ADR conditions</legend>
-      <p class="hint">Either side may refuse. ADR is only flagged when every condition is met.</p>
+    <fieldset class="hidden" id="adr-set"><legend>Could this suit ADR?</legend>
+      <p class="hint" id="adr-hint"></p>
       <div class="grid" id="adr"></div>
     </fieldset>
 
-    <fieldset><legend>5. Record</legend>
+    <fieldset><legend>5. Finish</legend>
       <div class="fld"><label for="description">Brief description — no names</label>
         <textarea id="description" maxlength="2000" rows="3"></textarea>
-        <div class="hint">No names, phone numbers, ID numbers, vehicle registrations or exact addresses.</div></div>
+        <div class="hint">One or two sentences. No names, phone numbers, ID numbers, vehicle registrations or exact addresses.</div></div>
       <div class="checks">
         <label><input type="checkbox" id="third_party"> Reported by a third party, not the victim</label>
         <label><input type="checkbox" id="ob_made"> The OB entry has been made</label>
@@ -90,7 +103,8 @@
   <div class="hidden" id="result">
     <div class="alert ok" id="saved" role="status" tabindex="-1"></div>
     <div class="alert ob" id="ob-box"><b id="ob-text"></b> <span id="ob-state"></span>
-      <button type="button" class="btn btn-p small" id="ob-now">Mark OB entry as made</button></div>
+      <button type="button" class="btn btn-p" id="ob-now">Mark OB entry as made</button>
+      <div class="hint" id="ob-source"></div></div>
     <div class="outcome" id="outcome">
       <div class="oc-label">Review flag</div>
       <h2 class="oc-title" id="oc-title"></h2>
@@ -103,8 +117,8 @@
     <div class="btnrow">
       <a class="btn btn-s hidden" id="doc-consent" target="_blank" rel="noopener">Draft consent form</a>
       <a class="btn btn-s hidden" id="doc-referral" target="_blank" rel="noopener">Draft referral letter</a>
-      <button type="button" class="btn btn-s hidden" id="disagree">Escalate to formal process</button>
-      <button type="button" class="btn btn-p" id="next">Next case</button>
+      <button type="button" class="btn btn-s" id="update-now">Update this case</button>
+      <button type="button" class="btn btn-p" id="next">Record next case</button>
     </div>
   </div>
 </section>
@@ -115,16 +129,21 @@
   <div class="cards">
     <div class="card"><div class="n" id="m-total">–</div><div>Cases recorded</div></div>
     <div class="card hl"><div class="n" id="m-divert">–</div><div>May suit ADR or civil referral</div></div>
-    <div class="card"><div class="n" id="m-share">–</div><div>Share of all cases</div></div>
+    <div class="card"><div class="n" id="m-held">–</div><div id="m-held-text">Of these, held</div></div>
     <div class="card"><div class="n" id="m-ob">–</div><div>OB entries pending</div></div>
   </div>
+  <div class="two">
   <div class="panel"><h2>Review flags</h2>
-    <p class="hint">Flags as first recorded. Escalated cases are not counted as suitable for ADR or civil referral above.</p>
+    <p class="hint">Flags as first recorded.</p>
     <div id="bars"></div></div>
+  <div class="panel"><h2>Why people were held</h2>
+    <p class="hint">Cases that may suit ADR or civil referral where the person was still held.</p>
+    <div id="held-bars"></div></div>
+  </div>
   <div class="panel"><h2>Case log</h2>
     <div class="fld"><label for="search">Search by reference, offence, flag or officer</label><input id="search" type="search" autocomplete="off"></div>
     <div class="scroll"><table>
-      <thead><tr><th>Reference</th><th>Date</th><th>OB entry</th><th>Offence or matter</th><th>Age band</th><th>Review flag</th><th>Safeguards</th><th>Follow-up</th><th>Status</th></tr></thead>
+      <thead><tr><th>Reference</th><th>Date</th><th>OB entry</th><th>Offence or matter</th><th>Review flag</th><th>Held</th><th>Follow-up</th><th>Status</th><th>Actions</th></tr></thead>
       <tbody id="log"></tbody></table></div>
     <p class="hint" id="log-empty"></p>
     <div class="btnrow">
@@ -143,8 +162,11 @@
   <h2 id="dlg-title"></h2><p id="dlg-text"></p>
   <div class="alert error hidden" id="dlg-error" role="alert"></div>
   <div id="dlg-fields">
-    <div class="fld"><label for="dlg-outcome">Outcome</label><select id="dlg-outcome"></select></div>
-    <div class="fld"><label for="dlg-notes" id="dlg-notes-label">Notes</label><textarea id="dlg-notes" rows="3" maxlength="2000"></textarea></div>
+    <p class="hint">Fill in only what you know now. You can come back later.</p>
+    <div id="dlg-progress"></div>
+    <div class="pair"><div class="fld"><label for="dlg-status">Case status</label><select id="dlg-status"></select></div>
+    <div class="fld"><label for="dlg-date">Date this happened</label><input id="dlg-date" type="date"></div></div>
+    <div class="fld"><label for="dlg-notes" id="dlg-notes-label">Notes</label><textarea id="dlg-notes" rows="2" maxlength="2000"></textarea></div>
   </div>
   <div class="btnrow"><button type="submit" class="btn btn-p" id="dlg-ok">Save</button><button type="button" class="btn btn-s" id="dlg-cancel">Cancel</button></div>
 </form></dialog>

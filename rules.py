@@ -35,7 +35,8 @@ FALLBACK = {
         'SG5': {'label': 'Pressure or fear', 'question': 'Is anyone under pressure, afraid or unable to agree freely?'},
         'SG6': {'label': 'Under 12'}, 'SG7': {'label': 'Aged 12 to 17'}, 'SG8': {'label': 'Vulnerable person'},
     },
-    'vulnerability': {}, 'adr': {}, 'office': {}, 'children': {},
+    'vulnerability': {}, 'adr': {}, 'office': {}, 'children': {}, 'progress': {},
+    'notice': {'ob': 'OB entry required. This is a flag for review, not a decision.', 'ob_source': ''},
     'flag': {'REVIEW': {'label': 'Officer to review', 'caution': 1, 'follow_up_days': 14,
                         'text': 'The rules file could not be used, so an officer needs to look at this case.'}},
     'rule': [{'id': 'R0', 'flag': 'REVIEW', 'reason': 'The rules file could not be used.'}],
@@ -147,7 +148,7 @@ def _strings(node):
 
 def check_safe(data):
     """Refuse a rules file that is incomplete or crosses a fixed limit."""
-    for part in ('category', 'offence', 'safeguard', 'vulnerability', 'adr', 'flag', 'office', 'children'):
+    for part in ('category', 'offence', 'safeguard', 'vulnerability', 'adr', 'flag', 'office', 'children', 'notice', 'progress'):
         _require(isinstance(data.get(part), dict) and data[part], 'Missing section: ' + part)
     _require(isinstance(data.get('version'), str) and data['version'], 'Missing version')
     _require(isinstance(data.get('rule'), list) and data['rule'], 'Missing rules')
@@ -184,6 +185,13 @@ def check_safe(data):
         _require({'name', 'basis', 'note', 'source_checked'} <= set(office), 'Incomplete office ' + name)
     for key in ('office', 'under_12', 'under_14', 'from_12', 'notify', 'privacy', 'care', 'source_checked'):
         _require(key in data['children'], 'Missing children text: ' + key)
+    _require(data['notice'].get('ob', '').startswith('OB entry required.') and 'ob_source' in data['notice'],
+             'notice.ob must start with "OB entry required."')
+    for key in ('custody', 'held_reason', 'family', 'referral'):
+        _require(data['progress'].get(key, {}).get('label') and data['progress'][key].get('options'),
+                 'Incomplete progress question ' + key)
+    _require(set(data['progress']['custody'].get('held', ['?'])) <= set(data['progress']['custody']['options']),
+             'Unknown answer in progress.custody held')
     for text in _strings(data):
         _require(not OB_NOT_NEEDED.search(text), 'Text suggests an OB entry is not needed: ' + text)
 

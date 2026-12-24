@@ -3,7 +3,8 @@
 // privacy checks and dates all come from the server. Rules are in rules.toml.
 const $ = id => document.getElementById(id);
 const show = (el, on) => el.classList.toggle('hidden', !on);
-let cfg = null, rows = [], today = '', lastData = '', current = null, chosen = [], dialogSave = null;
+let cfg = null, rows = [], today = '', lastData = '', current = null, chosen = [], dialogSave = null, dirty = false;
+const DIVERT = ['ADR', 'CIVIL'];
 
 // Text is always set as text, never as HTML.
 function el(tag, props, ...kids) {
@@ -44,6 +45,7 @@ async function start() {
   try { localStorage.removeItem('pdts_draft_v2'); localStorage.removeItem('pdts_officer_v1'); } catch (e) { /* not available */ }
   try { cfg = await api('/api/config'); } catch (e) { message($('page-error'), e.message); return; }
   if (cfg.rules_error) message($('rules-error'), 'The rules file could not be used, so every case will be marked "Officer to review". Cases can still be recorded. Tell your administrator: ' + cfg.rules_error);
+  $('ob-source').textContent = cfg.ob_source;
   $('versions').textContent = 'v' + cfg.app_version + ' · schema ' + cfg.schema_version + ' · rules ' + cfg.rules_version;
   $('station').append(...cfg.stations.map(s => el('option', {value: s.id, textContent: s.name})));
   try { $('station').value = localStorage.getItem('pdts_station') || ''; } catch (e) { /* not available */ }
@@ -56,15 +58,21 @@ async function start() {
     const answers = el('div', {className: 'answers'}, ...[['yes', 'Yes'], ['no', 'No'], ['unknown', 'Not known']].map(([v, t]) =>
       el('label', {}, el('input', {type: 'radio', name: q.id, value: v}), t)));
     answers.setAttribute('role', 'radiogroup'); answers.setAttribute('aria-labelledby', id);
-    return el('div', {className: 'question'}, el('span', {id, textContent: q.text}), answers);
+    return el('div', {className: 'question', id: 'row-' + q.id}, el('span', {id, textContent: q.text}), answers);
   }));
   fill($('vulnerabilities'), cfg.vulnerabilities.map(v =>
     el('label', {}, el('input', {type: 'checkbox', name: 'vuln', value: v.id}), v.label)));
   show($('vuln-set'), cfg.vulnerabilities.length > 0);
   fill($('adr'), cfg.adr.map(c => {
     const label = el('label', {textContent: c.label}); label.htmlFor = 'adr-' + c.id;
-    return el('div', {className: 'fld'}, label, el('select', {id: 'adr-' + c.id}, ...options(c.options, '— select —')));
+    return el('div', {className: 'fld', id: 'fld-adr-' + c.id}, label, el('select', {id: 'adr-' + c.id}, ...options(c.options, '— select —')));
   }));
+  fill($('dlg-progress'), cfg.progress.map(c => {
+    const label = el('label', {textContent: c.label}); label.htmlFor = 'pr-' + c.id;
+    return el('div', {className: 'fld', id: 'fld-pr-' + c.id}, label,
+      el('select', {id: 'pr-' + c.id}, ...options(c.options, '— not recorded yet —')), el('div', {className: 'hint', textContent: c.hint}));
+  }));
+  if ($('pr-custody')) $('pr-custody').addEventListener('change', drawHeld);
   clearForm();
   await refresh();
   setInterval(() => { if (!$('v-dash').classList.contains('hidden')) refresh(); }, 5000);
@@ -73,72 +81,112 @@ async function start() {
 // -------------------------------------------------------------- intake form
 function offenceById(id) { return cfg.categories.flatMap(c => c.offences).find(o => o.id === id); }
 
+const plain = t => t.toLowerCase().replace(/['’]/g, '');
+// Every word typed must start a word in the label, category or search words.
+function findOffences() {
+  const typed = plain($('find').value).split(/[^a-z0-9]+/).filter(Boolean);
+  if (!typed.length) { fill($('found'), []); $('found-note').textContent = ''; return; }
+  const found = [];
+  for (const c of cfg.categories) for (const o of c.offences) {
+    const name = plain(o.label).split(/[^a-z0-9]+/), all = name.concat(plain(o.words + ' ' + c.label).split(/[^a-z0-9]+/));
+    const hits = typed.filter(t => all.some(w => w.startsWith(t))).length;
+    if (hits) found.push({o, c, hits, first: typed.some(t => name.some(w => w.startsWith(t)))});
+  }
+  const most = Math.max(0, ...found.map(f => f.hits));
+  const best = found.filter(f => f.hits === most && !chosen.includes(f.o.id)).sort((a, b) => b.first - a.first).slice(0, 8);
+  fill($('found'), best.map(f => el('button', {type: 'button', onclick: () => {
+    addOffence(f.o.id); $('find').value = ''; findOffences(); $('find').focus(); }}, f.o.label, el('small', {textContent: f.c.label}))));
+  $('found-note').textContent = best.length ? 'Pick the closest match, or press Enter for the first one.'
+    : found.length ? 'Already added.' : 'No match. Try another word, choose from the full list below, or search for “other”.';
+}
+
 function pickCategory() {
   const c = cfg.categories.find(x => x.id === $('category').value);
   fill($('offence'), options(c ? c.offences : [], c ? '— select offence or matter —' : '— select category first —'));
-  if (c && c.offences.length === 1) { $('offence').value = c.offences[0].id; addOffence(); }
+  if (c && c.offences.length === 1) { $('offence').value = c.offences[0].id; addOffence($('offence').value); }
 }
 
-function addOffence() {
-  const id = $('offence').value;
-  if (id && !chosen.includes(id) && chosen.length < 5) chosen.push(id);
-  drawChosen();
+function addOffence(id) {
+  if (id && !chosen.includes(id)) {
+    if (chosen.length >= 5) { message($('form-error'), 'A case can have up to five offences. Remove one first.'); $('form-error').scrollIntoView({block: 'center'}); return; }
+    chosen.push(id); dirty = true;
+  }
+  drawForm();
 }
 
-function drawChosen() {
+// Shows only the questions this case needs.
+const answerTo = id => (document.querySelector('input[name="' + id + '"]:checked') || {}).value;
+const atRisk = () => cfg.questions.some(q => answerTo(q.id) === 'yes') || ($('age').value !== '' && Number($('age').value) < 18);
+const asksAdr = c => chosen.some(id => offenceById(id).adr) && !(c.skip_if_safeguard && atRisk());
+const asksValue = () => chosen.some(id => offenceById(id).value);
+
+function drawForm() {
   fill($('chosen'), chosen.map(id => {
     const o = offenceById(id);
     const x = el('button', {type: 'button', textContent: '×', onclick: () => {
-      chosen = chosen.filter(c => c !== id); $('offence').value = ''; drawChosen(); }});
+      chosen = chosen.filter(c => c !== id); $('offence').value = ''; drawForm(); $('find').focus(); }});
     x.setAttribute('aria-label', 'Remove ' + o.label);
     return el('li', {}, o.label, x);
   }));
   show($('fld-other'), chosen.includes('other'));
-  show($('adr-set'), chosen.some(id => offenceById(id).adr));
+  show($('fld-value'), asksValue());
+  show($('adr-set'), cfg.adr.some(asksAdr));
+  cfg.adr.forEach(c => show($('fld-adr-' + c.id), asksAdr(c)));
+  $('adr-hint').textContent = cfg.adr.every(asksAdr) ? 'Either side may refuse. ADR is only flagged when every condition is met.'
+    : 'A safety concern or a child is recorded, so do not ask about willingness to try ADR.';
 }
 
 function clearForm() {
   $('intake').reset();
   chosen = [];
   $('gender').value = cfg.genders[cfg.genders.length - 1];
-  pickCategory(); drawChosen();
+  $('browse').open = false;
+  pickCategory(); findOffences(); drawForm(); clearMissing();
   message($('form-error'), '');
+  dirty = false;
 }
+
+const okToLose = () => !dirty || confirm('This form has not been saved. Clear it?');
+const clearMissing = () => document.querySelectorAll('.missing').forEach(x => x.classList.remove('missing'));
 
 const numberOrNull = id => $(id).value.trim() === '' ? null : Number($(id).value);
 
 async function saveCase(ev) {
   ev.preventDefault();
   const wrong = (text, field) => { message($('form-error'), text); $('form-error').scrollIntoView({block: 'center'}); if (field) field.focus(); };
-  if (!$('station').value) return wrong('Choose the station at the top of the page.', $('station'));
-  if (!$('officer').value.trim()) return wrong('Enter the officer name or badge number at the top of the page.', $('officer'));
-  if (!chosen.length) return wrong('Choose what is alleged.', $('category'));
-  if (!$('age').value) return wrong('Enter an age. Estimate it if it is not known.', $('age'));
+  // List everything that is missing at once, and mark each place.
+  clearMissing();
+  const missing = [], need = (bad, text, field, mark) => { if (bad) { missing.push([text, field]); (mark || field).classList.add('missing'); } };
+  need(!$('station').value, 'the station (top of the page)', $('station'));
+  need(!$('officer').value.trim(), 'your name or badge number (top of the page)', $('officer'));
+  need(!chosen.length, 'what is alleged', $('find'));
+  need(chosen.includes('other') && !$('other_specify').value.trim(), 'a description of the offence', $('other_specify'));
+  need(!$('age').value, 'an age (estimate it if not known)', $('age'));
   const safeguards = {};
   for (const q of cfg.questions) {
-    const a = document.querySelector('input[name="' + q.id + '"]:checked');
-    if (!a) return wrong('Answer every safeguard question. Choose “Not known” if you are not sure.', document.querySelector('input[name="' + q.id + '"]'));
-    safeguards[q.id] = a.value;
+    safeguards[q.id] = answerTo(q.id);
+    need(!safeguards[q.id], 'an answer to “' + q.text + '”', document.querySelector('input[name="' + q.id + '"]'), $('row-' + q.id));
   }
+  if (missing.length) return wrong('Still needed: ' + missing.map(m => m[0]).join('; ') + '.', missing[0][1]);
   const adr = {};
-  if (chosen.some(id => offenceById(id).adr)) for (const c of cfg.adr) if ($('adr-' + c.id).value) adr[c.id] = $('adr-' + c.id).value;
+  for (const c of cfg.adr) if (asksAdr(c) && $('adr-' + c.id).value) adr[c.id] = $('adr-' + c.id).value;
   $('save').disabled = true;
   try {
     const out = await send('/api/records', 'POST', {
       station_id: $('station').value, officer: $('officer').value, offences: chosen,
-      other_specify: $('other_specify').value, value: numberOrNull('value'), age: numberOrNull('age'),
+      other_specify: $('other_specify').value, value: asksValue() ? numberOrNull('value') : null, age: numberOrNull('age'),
       gender: $('gender').value, vulnerabilities: [...document.querySelectorAll('input[name="vuln"]:checked')].map(i => i.value),
       safeguards, adr, third_party: $('third_party').checked, ob_made: $('ob_made').checked, description: $('description').value});
-    showResult(out);
+    showResult(out, '✓ Record saved: ' + out.record.ref);
     clearForm();
     refresh();
   } catch (e) { wrong('NOT SAVED. ' + e.message); } finally { $('save').disabled = false; }
 }
 
-function showResult(out) {
+function showResult(out, title) {
   const r = current = out.record;
-  $('saved').textContent = '✓ Record saved: ' + r.ref;
-  $('ob-text').textContent = out.ob_notice;
+  $('saved').textContent = title;
+  $('ob-text').textContent = cfg.ob_notice;
   drawOb();
   $('outcome').className = 'outcome f-' + r.flag;
   $('oc-title').textContent = out.flag_label;
@@ -149,7 +197,7 @@ function showResult(out) {
   list($('oc-notes'), out.notes);
   show($('oc-notes-box'), out.notes.length > 0);
   $('oc-rule').textContent = 'Rule ' + r.rule + ', rules version ' + r.rules_version;
-  drawDocs();
+  drawDocs(out);
   show($('intake'), false); show($('result'), true);
   $('saved').focus(); window.scrollTo(0, 0);
 }
@@ -161,50 +209,73 @@ function drawOb() {
   show($('ob-now'), !made);
 }
 
-function drawDocs() {
-  const open = current.status === 'Open', path = encodeURI(current.ref);
-  $('doc-consent').href = '/doc/consent/' + path;
-  $('doc-referral').href = '/doc/referral/' + path;
-  show($('doc-consent'), open && current.flag === 'ADR');
-  show($('doc-referral'), open && ['ADR', 'CIVIL', 'TRAFFIC', 'CHILDREN'].includes(current.flag));
-  show($('disagree'), open && !!current.follow_up_date);
+function drawDocs(out) {
+  const path = encodeURI(current.ref);
+  for (const kind of ['consent', 'referral']) { $('doc-' + kind).href = '/doc/' + kind + '/' + path; show($('doc-' + kind), out[kind]); }
 }
 
-function nextCase() { current = null; show($('result'), false); show($('intake'), true); window.scrollTo(0, 0); $('category').focus(); }
+async function openCase(ref) {
+  try { const out = await api('/api/records/' + encodeURI(ref)); view('desk'); showResult(out, 'Saved case: ' + ref + ' · ' + out.record.status); }
+  catch (e) { message($('page-error'), e.message); }
+}
+
+function nextCase() { current = null; show($('result'), false); show($('intake'), true); window.scrollTo(0, 0); $('find').focus(); }
 
 function demoCase() {
+  if (!okToLose()) return;
   clearForm();
   if (!$('station').value) { $('station').value = cfg.stations[0].id; stationChanged(); }
   if (!$('officer').value) $('officer').value = 'Cpl. J. Doe / 12345';
-  if (offenceById('boundary')) { chosen = ['boundary']; drawChosen(); }
+  if (offenceById('boundary')) chosen = ['boundary'];
   $('value').value = 0; $('age').value = 35;
   cfg.questions.forEach(q => { document.querySelector('input[name="' + q.id + '"][value="no"]').checked = true; });
   $('description').value = 'Dispute over where a shared boundary line runs between two plots.';
+  drawForm();
 }
 
 // ------------------------------------------------------- change a saved case
-function openDialog(ref, action) {
-  if (!$('officer').value.trim()) { alert('Enter the officer name or badge number at the top of the page first.'); $('officer').focus(); return; }
+const heldNow = () => !!$('pr-custody') && cfg.held.includes($('pr-custody').value);
+function drawHeld() { if ($('fld-pr-held_reason')) show($('fld-pr-held_reason'), heldNow()); }
+
+function drawStatus() {
+  $('dlg-notes-label').textContent = $('dlg-status').value === 'Escalated' ? 'Reason for escalating (at least 10 characters, no names)' : 'Notes (optional, no names)';
+}
+
+async function openDialog(ref, action) {
+  if (!$('officer').value.trim()) { alert('Enter your name or badge number at the top of the page first.'); $('officer').focus(); return; }
+  let out = null;
+  if (action === 'update') try { out = await api('/api/records/' + encodeURI(ref)); } catch (e) { message($('page-error'), e.message); return; }
   const text = {
     ob_made: ['Mark OB entry as made', 'Confirm that the Occurrence Book entry for ' + ref + ' has been made.'],
-    resolve: ['Record an outcome', 'Record how ' + ref + ' ended. The original flag and the OB entry stay on record.'],
-    escalate: ['Escalate to formal process', ref + ' will be marked as escalated. Your reason and name are logged. The original flag stays on record.'],
+    update: ['Update ' + ref, 'The original flag and the OB entry stay on record. Every change is logged.'],
     reset: ['Reset demo data', 'This removes your records and puts the invented sample cases back.'],
   }[action];
   $('dlg-title').textContent = text[0]; $('dlg-text').textContent = text[1];
   message($('dlg-error'), '');
-  const fields = action in cfg.outcomes;
-  show($('dlg-fields'), fields);
-  if (fields) fill($('dlg-outcome'), options(cfg.outcomes[action].map(o => ({id: o, label: o})), '— select —'));
-  $('dlg-notes').value = '';
-  $('dlg-notes-label').textContent = action === 'escalate' ? 'Reason (at least 10 characters, no names)' : 'Notes (optional, no names)';
-  $('dlg-ok').textContent = fields ? 'Save' : 'Confirm';
+  show($('dlg-fields'), !!out);
+  if (out) {
+    const r = out.record;
+    cfg.progress.forEach(c => { $('pr-' + c.id).value = r[c.id]; });
+    if ($('fld-pr-referral')) show($('fld-pr-referral'), r.referral !== '' || out.referral || DIVERT.includes(r.flag));
+    const status = [[r.status, r.status === 'Open' ? 'Still open' : r.status]];
+    if (r.status === 'Open') status.push(['Closed', 'Closed']);
+    if (r.status !== 'Escalated' && out.can_escalate) status.push(['Escalated', 'Escalate to the formal process']);
+    fill($('dlg-status'), status.map(([value, textContent]) => el('option', {value, textContent})));
+    $('dlg-date').min = r.date; $('dlg-date').max = $('dlg-date').value = today || new Date().toLocaleDateString('en-CA');
+    $('dlg-notes').value = r.notes;
+    drawHeld(); drawStatus();
+  }
+  $('dlg-ok').textContent = out ? 'Save' : 'Confirm';
   dialogSave = async () => {
     if (action === 'reset') return api('/api/records', 'DELETE');
     const data = {action, officer: $('officer').value};
-    if (fields) Object.assign(data, {outcome: $('dlg-outcome').value, notes: $('dlg-notes').value});
-    const out = await send('/api/records/' + encodeURI(ref), 'PUT', data);
-    if (current && current.ref === ref) { current = out.record; drawOb(); drawDocs(); }
+    if (out) {
+      cfg.progress.forEach(c => { data[c.id] = $('pr-' + c.id).value; });
+      if (!heldNow()) data.held_reason = '';
+      Object.assign(data, {status: $('dlg-status').value, date: $('dlg-date').value, notes: $('dlg-notes').value});
+    }
+    const saved = await send('/api/records/' + encodeURI(ref), 'PUT', data);
+    if (current && current.ref === ref) { current = saved.record; drawOb(); drawDocs(saved); $('saved').textContent = '✓ Updated: ' + ref + ' · ' + current.status; }
   };
   $('dlg').showModal();
 }
@@ -239,36 +310,48 @@ function item(r, extra, ...actions) {
       el('button', {type: 'button', className: 'btn btn-s small', textContent: t, onclick: () => openDialog(r.ref, a)}))));
 }
 
+function bars(box, items, total) {
+  fill(box, items.map(([label, n]) => {
+    const p = total ? Math.round(n / total * 100) : 0, inner = el('div', {className: 'fill'});
+    inner.style.width = p + '%';
+    return el('div', {className: 'bar'}, el('div', {}, el('span', {textContent: label}), el('b', {textContent: n + ' (' + p + '%)'})),
+      el('div', {className: 'track'}, inner));
+  }));
+}
+
 function drawDash() {
   const none = !$('station').value;
-  const divert = rows.filter(r => ['ADR', 'CIVIL'].includes(r.flag) && r.status !== 'Escalated').length;
+  const divert = rows.filter(r => DIVERT.includes(r.flag));
+  const known = divert.filter(r => r.custody), held = known.filter(r => cfg.held.includes(r.custody));
   const pending = rows.filter(r => r.ob_status === 'Pending');
   const due = rows.filter(r => r.status === 'Open' && r.follow_up_date && r.follow_up_date <= today);
   $('m-total').textContent = none ? '–' : rows.length;
-  $('m-divert').textContent = none ? '–' : divert;
-  $('m-share').textContent = rows.length ? Math.round(divert / rows.length * 100) + '%' : '–';
+  $('m-divert').textContent = none ? '–' : divert.length + (rows.length ? ' (' + Math.round(divert.length / rows.length * 100) + '%)' : '');
+  $('m-held').textContent = known.length ? held.length + ' of ' + known.length : '–';
+  $('m-held-text').textContent = 'Of these, held' + (divert.length > known.length ? ' (' + (divert.length - known.length) + ' not recorded yet)' : '');
   $('m-ob').textContent = none ? '–' : pending.length;
   show($('ob-panel'), pending.length > 0);
   fill($('ob-list'), pending.map(r => item(r, 'Recorded ' + r.date, ['Mark OB entry as made', 'ob_made'])));
   show($('due-panel'), due.length > 0);
-  fill($('due-list'), due.map(r => item(r, 'Due ' + r.follow_up_date + ' · ' + flagLabel(r.flag), ['Record outcome', 'resolve'], ['Escalate', 'escalate'])));
-  fill($('bars'), cfg.flags.slice().reverse().map(f => {
-    const n = rows.filter(r => r.flag === f.id).length, p = rows.length ? Math.round(n / rows.length * 100) : 0;
-    const inner = el('div', {className: 'fill'}); inner.style.width = p + '%';
-    return el('div', {className: 'bar'}, el('div', {}, el('span', {textContent: f.label}), el('b', {textContent: n + ' (' + p + '%)'})),
-      el('div', {className: 'track'}, inner));
-  }));
+  fill($('due-list'), due.map(r => item(r, 'Due ' + r.follow_up_date + ' · ' + flagLabel(r.flag), ['Update', 'update'])));
+  bars($('bars'), cfg.flags.slice().reverse().map(f => [f.label, rows.filter(r => r.flag === f.id).length]), rows.length);
+  const why = cfg.progress.find(c => c.id === 'held_reason');
+  bars($('held-bars'), held.length ? [...(why ? why.options : []), {id: '', label: 'Reason not recorded'}]
+    .map(o => [o.label, held.filter(r => r.held_reason === o.id).length]).filter(x => x[1]) : [], held.length);
+  if (!held.length) $('held-bars').textContent = 'None recorded.';
   drawLog();
 }
 
 function drawLog() {
   const q = $('search').value.trim().toLowerCase();
-  const found = rows.filter(r => [r.ref, r.officer, flagLabel(r.flag), ...r.offence_labels].join(' ').toLowerCase().includes(q));
+  const found = rows.filter(r => [r.ref, r.officer, r.status, flagLabel(r.flag), ...r.offence_labels].join(' ').toLowerCase().includes(q));
   const td = (...k) => el('td', {}, ...k);
+  const button = (r, label, onclick) => { const b = el('button', {type: 'button', className: 'btn btn-s small', textContent: label, onclick}); b.setAttribute('aria-label', label + ' ' + r.ref); return b; };
   fill($('log'), found.map(r => el('tr', {}, td(el('b', {textContent: r.ref})), td(r.date),
     td(el('span', {className: r.ob_status.toLowerCase(), textContent: r.ob_status})),
-    td(r.offence_labels.join('; ')), td(r.age_band), td(el('span', {className: 'pill f-' + r.flag, textContent: flagLabel(r.flag)})),
-    td(r.safeguards.map(s => cfg.safeguards[s] || s).join('; ') || '—'), td(r.follow_up_date || '—'), td(r.status + (r.outcome ? ': ' + r.outcome : '')))));
+    td(r.offence_labels.join('; ')), td(el('span', {className: 'pill f-' + r.flag, textContent: flagLabel(r.flag)})),
+    td(!r.custody ? '—' : cfg.held.includes(r.custody) ? 'Yes' : 'No'), td(r.status === 'Open' && r.follow_up_date || '—'), td(r.status),
+    td(el('div', {className: 'btnrow'}, button(r, 'Open', () => openCase(r.ref)), button(r, 'Update', () => openDialog(r.ref, 'update')))))));
   $('log-empty').textContent = !$('station').value ? 'Choose a station to see its cases.' : found.length ? '' : q ? 'No case matches this search.' : 'No cases recorded yet.';
 }
 
@@ -287,19 +370,31 @@ function stationChanged() {
 
 function exportFile(kind) {
   if (!$('station').value) { alert('Choose a station first.'); return; }
-  location.href = '/api/export/' + kind + '?station_id=' + encodeURIComponent($('station').value);
+  el('a', {href: '/api/export/' + kind + '?station_id=' + encodeURIComponent($('station').value), download: ''}).click();
 }
 
 $('category').addEventListener('change', pickCategory);
-$('offence').addEventListener('change', addOffence);
+$('offence').addEventListener('change', () => addOffence($('offence').value));
+$('find').addEventListener('input', findOffences);
+$('intake').addEventListener('input', () => { dirty = true; });
+$('intake').addEventListener('change', drawForm);
+$('age').addEventListener('input', drawForm);
+// Enter picks the first match. It never saves the case by accident.
+$('intake').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+  e.preventDefault();
+  if (e.target === $('find') && $('found').firstChild) $('found').firstChild.click();
+});
+window.addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 $('station').addEventListener('change', stationChanged);
 $('intake').addEventListener('submit', saveCase);
 $('demo-case').addEventListener('click', demoCase);
-$('clear-form').addEventListener('click', clearForm);
+$('clear-form').addEventListener('click', () => { if (okToLose()) clearForm(); });
 $('next').addEventListener('click', nextCase);
 $('ob-now').addEventListener('click', () => openDialog(current.ref, 'ob_made'));
-$('disagree').addEventListener('click', () => openDialog(current.ref, 'escalate'));
-$('end-shift').addEventListener('click', () => { $('officer').value = ''; clearForm(); if (current) nextCase(); view('desk'); $('officer').focus(); });
+$('update-now').addEventListener('click', () => openDialog(current.ref, 'update'));
+$('dlg-status').addEventListener('change', drawStatus);
+$('end-shift').addEventListener('click', () => { if (!okToLose()) return; $('officer').value = ''; clearForm(); if (current) nextCase(); view('desk'); $('officer').focus(); });
 $('nb-desk').addEventListener('click', () => view('desk'));
 $('nb-dash').addEventListener('click', () => view('dash'));
 $('search').addEventListener('input', drawLog);

@@ -43,25 +43,21 @@ HOSTS = {h.strip().lower() for h in os.environ.get('PDTS_HOSTS', '').split(',') 
 if not HOSTS and not HOSTED:
     HOSTS = {'127.0.0.1', 'localhost'}
 
-APP_VERSION = '1.1.0-demo'
-SCHEMA_VERSION = '2'
+APP_VERSION = '1.2.0-demo'
+SCHEMA_VERSION = '3'
 MAX_RECORDS = 60            # per visitor session
 SESSION_TTL = 3 * 3600      # temp databases older than this are deleted
 PURGE_EVERY = 600
 MAX_FIELD_LEN = 2000
 MAX_VALUE = 10 ** 12
-OB_NOTICE = 'OB entry required. This is a flag for review, not a decision.'
 KENYA = datetime.timezone(datetime.timedelta(hours=3))     # no daylight saving
 SID_RE = re.compile(r'^[0-9a-f]{32}$')
 GENDERS = ['Male', 'Female', 'Other or not stated']
 AGE_BANDS = [(12, 'Under 12'), (18, '12-17'), (25, '18-24'), (65, '25-64'), (999, '65 or over')]
-OUTCOMES = {
-    'resolve': ['Agreement reached', 'Restitution paid', 'Referral accepted', 'Follow-up completed',
-                'Complainant withdrew', 'Other'],
-    'escalate': ['Respondent did not attend', 'Mediation failed', 'Agreement broken',
-                 'Officer disagrees with the flag', 'Other'],
-}
-STATUSES = ['Open', 'Resolved', 'Escalated']
+STATUSES = ['Open', 'Closed', 'Escalated']
+DIVERTIBLE = ('ADR', 'CIVIL')
+CAN_ESCALATE = ('ADR', 'CIVIL', 'TRAFFIC', 'CHILDREN', 'REVIEW')     # not already formal
+PROGRESS = ('custody', 'held_reason', 'family', 'referral')
 
 RULES = rules.load()
 if RULES.error:
@@ -109,8 +105,10 @@ CREATE TABLE logs (
     rules_version TEXT NOT NULL,
     ob_status TEXT NOT NULL CHECK (ob_status IN ('Pending', 'Made')), ob_made_at TEXT NOT NULL,
     follow_up_date TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('Open', 'Resolved', 'Escalated')),
-    outcome TEXT NOT NULL, notes TEXT NOT NULL, closed_at TEXT NOT NULL,
+    custody TEXT NOT NULL, custody_date TEXT NOT NULL, held_reason TEXT NOT NULL, family TEXT NOT NULL,
+    referral TEXT NOT NULL, referral_date TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('Open', 'Closed', 'Escalated')),
+    closed_date TEXT NOT NULL, notes TEXT NOT NULL,
     UNIQUE (station_id, year, seq));
 CREATE TABLE audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, ref TEXT NOT NULL,
@@ -167,9 +165,9 @@ def create_db(path):
             for s in seed:
                 when = now() - datetime.timedelta(days=s['days_ago'])
                 ref = insert_case(conn, check_case(s), when)
-                if s.get('close'):
-                    change_case(conn, ref, dict(s['close'], officer=s['officer']),
-                                when + datetime.timedelta(days=s['close']['after_days']))
+                if s.get('update'):
+                    change_case(conn, ref, {'action': 'update', 'officer': s['officer'], **s['update']},
+                                when + datetime.timedelta(days=s['update']['after_days']))
     os.replace(part, path)
 
 
@@ -313,7 +311,8 @@ def insert_case(conn, case, when):
         'ob_status': 'Made' if case['ob_made'] else 'Pending', 'ob_made_at': stamp if case['ob_made'] else '',
         'follow_up_date': (when.date() + datetime.timedelta(days=result['follow_up_days'])).isoformat()
         if result['follow_up_days'] else '',
-        'status': 'Open', 'outcome': '', 'notes': '', 'closed_at': '',
+        **dict.fromkeys(PROGRESS, ''), 'custody_date': '', 'referral_date': '',
+        'status': 'Open', 'closed_date': '', 'notes': '',
     }
     values = [json.dumps(v, ensure_ascii=False) if k in JSON_COLS else v for k, v in row.items()]
     conn.execute('INSERT INTO logs (%s) VALUES (%s)' % (','.join(row), ','.join('?' * len(row))), values)
@@ -322,29 +321,63 @@ def insert_case(conn, case, when):
     return row['ref']
 
 
+def held_answers():
+    return RULES.data['progress'].get('custody', {}).get('held', [])
+
+
+def progress_changes(old, d, when):
+    """What happened after the report. Blank means "not recorded yet"."""
+    p, new = RULES.data['progress'], {}
+    for key in PROGRESS:
+        v = d.get(key, old[key])
+        if v != old[key] and v != '' and (not isinstance(v, str) or v not in p.get(key, {}).get('options', {})):
+            raise Invalid('Choose a valid option for: ' + p.get(key, {}).get('label', key))
+        new[key] = v
+    if new['custody'] not in held_answers():
+        new['held_reason'] = ''
+    status = d.get('status', old['status'])
+    if status not in STATUSES or (status == 'Open' != old['status']) or (status == 'Closed' and old['status'] == 'Escalated'):
+        raise Invalid('This case is already marked %s.' % old['status'].lower())
+    notes = private_text(d, 'notes', 'Notes') if 'notes' in d else old['notes']
+    if status == 'Escalated' != old['status']:
+        if old['flag'] not in CAN_ESCALATE:
+            raise Invalid('This case is already flagged for the formal process.')
+        if len(notes) < 10:
+            raise Invalid('To escalate, write a reason of at least 10 characters.')
+    if status == 'Closed' and old['flag'] in DIVERTIBLE and p and new['referral'] in ('', 'waiting'):
+        raise Invalid('Before closing, record the result of the ADR or referral.')
+    new.update(status=status, notes=notes)
+
+    day = d.get('date') or when.date().isoformat()
+    try:
+        day = datetime.date.fromisoformat(day).isoformat()
+    except (TypeError, ValueError):
+        raise Invalid('Enter a valid date.')
+    for key, date in (('custody', 'custody_date'), ('referral', 'referral_date'), ('status', 'closed_date')):
+        if new[key] != old[key]:
+            if not old['date'] <= day <= when.date().isoformat():
+                raise Invalid('The date must be between the report date and today.')
+            new[date] = day if new[key] else ''
+    return new
+
+
 def change_case(conn, ref, d, when):
-    """ob_made, resolve or escalate. The flag itself is never rewritten."""
+    """Mark the OB entry as made, or record what happened next. The flag is never rewritten."""
     old = conn.execute('SELECT * FROM logs WHERE ref = ?', (ref,)).fetchone()
     if not old:
         abort(404)
     officer, action = officer_name(d), d.get('action')
-    stamp = when.isoformat(timespec='seconds')
     if action == 'ob_made':
         if old['ob_status'] == 'Made':
             raise Invalid('The OB entry is already marked as made.')
-        new = {'ob_status': 'Made', 'ob_made_at': stamp}
-    elif action in list(OUTCOMES):
-        if old['status'] != 'Open':
-            raise Invalid('This case is already marked %s.' % old['status'].lower())
-        if d.get('outcome') not in OUTCOMES[action]:
-            raise Invalid('Choose an outcome.')
-        notes = private_text(d, 'notes', 'Notes')
-        if action == 'escalate' and len(notes) < 10:
-            raise Invalid('Give a reason of at least 10 characters.')
-        new = {'status': 'Resolved' if action == 'resolve' else 'Escalated',
-               'outcome': d['outcome'], 'notes': notes, 'closed_at': stamp}
+        new = {'ob_status': 'Made', 'ob_made_at': when.isoformat(timespec='seconds')}
+    elif action == 'update':
+        new = progress_changes(old, d, when)
     else:
         raise Invalid('Unknown action.')
+    new = {k: v for k, v in new.items() if v != old[k]}
+    if not new:
+        raise Invalid('Nothing has been changed.')
     conn.execute('UPDATE logs SET %s WHERE ref = ?' % ', '.join(k + ' = ?' for k in new), [*new.values(), ref])
     audit(conn, when, ref, officer, action.upper(), {k: old[k] for k in new}, new)
 
@@ -378,6 +411,7 @@ def one_case(ref):
 def notes_for(case):
     """Support and legal notes shown with the flag. All wording is in rules.toml."""
     r, notes = RULES.data, []
+    notes += [r['safeguard'][s]['note'] for s in case['safeguards'] if r['safeguard'].get(s, {}).get('note')]
     if case['age'] < 18 and r['children']:
         c = r['children']
         notes += [c['under_12'], c['care']] if case['age'] < 12 else [c['from_12']]
@@ -386,13 +420,37 @@ def notes_for(case):
         notes += [c['notify'], c['privacy']]
     vulnerable = set(case['vulnerabilities']) | ({'elderly'} if case['age'] >= 65 else set())
     notes += [v['note'] for k, v in r['vulnerability'].items() if k in vulnerable]
-    if case['flag'] == 'CIVIL':
+    if case['flag'] in ('CIVIL', 'TRAFFIC'):
         for name in dict.fromkeys(r['offence'][o].get('office') for o in case['offences']):
-            if name:
+            if name in r['office']:
                 office = r['office'][name]
                 notes.append('Possible office: %(name)s. %(basis)s.' % office
                              + ('' if office['source_checked'] else ' [Legal reference to be confirmed.]'))
     return notes
+
+
+def case_view(case):
+    """Everything the page needs to show one saved case."""
+    flag = RULES.data['flag'].get(case['flag'], {'label': case['flag'], 'text': ''})
+    return {'status': 'success', 'record': case, 'flag_label': flag['label'], 'flag_text': flag['text'],
+            'notes': notes_for(case), 'can_escalate': case['flag'] in CAN_ESCALATE and case['status'] == 'Open',
+            'consent': has_document('consent', case), 'referral': has_document('referral', case)}
+
+
+def offices_for(case):
+    names = ['adr'] if case['flag'] == 'ADR' else \
+        [RULES.data['offence'].get(o, {}).get('office') for o in case['offences']]
+    return [RULES.data['office'][n] for n in dict.fromkeys(names) if n in RULES.data['office']]
+
+
+def has_document(kind, case):
+    if case['status'] == 'Escalated':
+        return False
+    if kind == 'consent':
+        return case['flag'] == 'ADR'
+    return kind == 'referral' and (
+        case['flag'] == 'CHILDREN' and bool(RULES.data['children'])
+        or case['flag'] in ('CIVIL', 'TRAFFIC', 'ADR') and bool(offices_for(case)))
 
 
 def body():
@@ -456,20 +514,27 @@ def config():
     r = RULES.data
     return jsonify({
         'app_version': APP_VERSION, 'schema_version': SCHEMA_VERSION,
-        'rules_version': RULES.version, 'rules_error': RULES.error, 'ob_notice': OB_NOTICE,
+        'rules_version': RULES.version, 'rules_error': RULES.error, 'ob_notice': r['notice']['ob'],
+        'ob_source': r['notice']['ob_source'],
         'stations': [dict(zip(('id', 'code', 'name', 'sub_county', 'county'), s)) for s in STATIONS],
         'categories': [{'id': k, 'label': c['label'],
-                        'offences': [{'id': i, 'label': o['label'], 'adr': o['track'] == 'adr'}
+                        'offences': [{'id': i, 'label': o['label'], 'adr': o['track'] == 'adr',
+                                      'value': bool(c.get('ask_value')) or 'cap' in o, 'words': o.get('words', '')}
                                      for i, o in r['offence'].items() if o['category'] == k]}
                        for k, c in r['category'].items()],
         'questions': [{'id': k, 'text': r['safeguard'][k]['question']} for k in rules.ASKED],
         'safeguards': {k: s['label'] for k, s in r['safeguard'].items()},
         'vulnerabilities': [{'id': k, 'label': v['label']} for k, v in r['vulnerability'].items()],
-        'adr': [{'id': k, 'label': c['label'], 'options': [{'id': i, 'label': t} for i, t in c['options'].items()]}
+        'adr': [{'id': k, 'label': c['label'], 'skip_if_safeguard': c.get('skip_if_safeguard', False),
+                 'options': [{'id': i, 'label': t} for i, t in c['options'].items()]}
                 for k, c in r['adr'].items()],
-        'flags': [{'id': k, 'label': f['label']} for k, f in
+        'progress': [{'id': k, 'label': c['label'], 'hint': c.get('hint', ''),
+                      'options': [{'id': i, 'label': t} for i, t in c['options'].items()]}
+                     for k, c in r['progress'].items()],
+        'held': held_answers(),
+        'flags': [{'id': k, 'label': f['label'], 'text': f['text']} for k, f in
                   sorted(r['flag'].items(), key=lambda kv: kv[1]['caution'])],
-        'genders': GENDERS, 'outcomes': OUTCOMES,
+        'genders': GENDERS,
     })
 
 
@@ -488,9 +553,12 @@ def add_record():
             raise Invalid('Demo limit reached. Use "Reset demo data" to start again.')
         ref = insert_case(conn, case, now())
         saved = as_dict(conn.execute('SELECT * FROM logs WHERE ref = ?', (ref,)).fetchone())
-    flag = RULES.data['flag'][saved['flag']]
-    return jsonify({'status': 'success', 'record': saved, 'flag_label': flag['label'], 'flag_text': flag['text'],
-                    'notes': notes_for(saved), 'ob_notice': OB_NOTICE})
+    return jsonify(case_view(saved))
+
+
+@app.route('/api/records/<path:ref>', methods=['GET'])
+def get_record(ref):
+    return jsonify(case_view(one_case(ref)[0]))
 
 
 @app.route('/api/records/<path:ref>', methods=['PUT'])
@@ -499,7 +567,7 @@ def update_record(ref):
     with connect(db_file()) as conn:
         change_case(conn, ref, d, now())
         saved = as_dict(conn.execute('SELECT * FROM logs WHERE ref = ?', (ref,)).fetchone())
-    return jsonify({'status': 'success', 'record': saved})
+    return jsonify(case_view(saved))
 
 
 @app.route('/api/records', methods=['DELETE'])
@@ -549,6 +617,28 @@ def tally(cases, options, key):
     return {labels.get(k, k): counts[k] for k in dict.fromkeys([*labels, *counts])}
 
 
+def held_tables(cases, flags):
+    """Were people held in cases that looked suitable for ADR or civil referral?
+
+    Each table breaks down one count that is already shown exactly. If that
+    count is hidden, the table is left out, because it would give it away.
+    """
+    p, r = RULES.data['progress'], RULES.data
+    labels = [r['flag'][f]['label'] for f in DIVERTIBLE if f in r['flag']]
+    if not p or any(not isinstance(flags.get(x), int) for x in labels):
+        return [('Held, among cases that may suit ADR or civil referral', {'Too few cases to show': ''})]
+    group, held = [c for c in cases if c['flag'] in DIVERTIBLE], held_answers()
+    counts, _ = privacy.protect(tally(
+        group, [('held', 'Held'), ('not', 'Not held'), ('', 'Not recorded')],
+        lambda c: 'held' if c['custody'] in held else 'not' if c['custody'] else ''))
+    out = [('Held, among cases that may suit ADR or civil referral', counts)]
+    if isinstance(counts['Held'], int) and counts['Held']:
+        for key, name in (('held_reason', 'Main reason held (same cases)'), ('family', 'Main earner or carer (same cases)')):
+            options = [*p[key]['options'].items(), ('', 'Not recorded')]
+            out.append((name, privacy.protect(tally([c for c in group if c['custody'] in held], options, lambda c: c[key]))[0]))
+    return out
+
+
 @app.route('/api/export/register')
 def export_register():
     r = RULES.data
@@ -565,12 +655,15 @@ def export_register():
     totals = {t for _, t in shown.values()}
     # If any table has to hide the total, no other table may give it away.
     total = totals.pop() if len(totals) == 1 else privacy.HIDDEN
+    tables = held_tables(cases, shown['Review flag'][0]) if total != privacy.HIDDEN else []
     rows = [['PDTS station register, invented demo cases'], ['Station', station['station_name']],
             ['Counts below %d are not shown. "%s" protects them.' % (privacy.SMALL, privacy.HIDDEN)], [],
             ['Total cases recorded', total]]
     for name, (counts, own_total) in shown.items():
         if total == privacy.HIDDEN and own_total != privacy.HIDDEN:
             counts = {k: privacy.HIDDEN for k in counts}
+        rows += [[], [name, 'Count']] + [[k, v] for k, v in counts.items()]
+    for name, counts in tables:
         rows += [[], [name, 'Count']] + [[k, v] for k, v in counts.items()]
     return download(rows, 'PDTS_register')
 
@@ -579,21 +672,15 @@ def export_register():
 @app.route('/doc/<kind>/<path:ref>')
 def document(kind, ref):
     case, station = one_case(ref)
-    r = RULES.data
-    data = {'case': case, 'station': station, 'today': now().date().isoformat(), 'ob_notice': OB_NOTICE}
-    if case['status'] == 'Escalated':
+    if not has_document(kind, case):
         abort(404)
-    if kind == 'consent' and case['flag'] == 'ADR':
+    data = {'case': case, 'station': station, 'today': now().date().isoformat(),
+            'ob_notice': RULES.data['notice']['ob']}
+    if kind == 'consent':
         return render_template('consent.html', **data)
-    if kind == 'referral' and case['flag'] == 'CHILDREN':
-        return render_template('referral_child.html', law=r['children'], **data)
-    if kind == 'referral' and case['flag'] in ('CIVIL', 'TRAFFIC', 'ADR'):
-        names = [r['offence'].get(o, {}).get('office') for o in case['offences']] \
-            if case['flag'] != 'ADR' else ['adr']
-        offices = [r['office'][n] for n in dict.fromkeys(names) if n]
-        if offices:
-            return render_template('referral.html', offices=offices, **data)
-    abort(404)
+    if case['flag'] == 'CHILDREN':
+        return render_template('referral_child.html', law=RULES.data['children'], **data)
+    return render_template('referral.html', offices=offices_for(case), **data)
 
 
 if __name__ == '__main__':

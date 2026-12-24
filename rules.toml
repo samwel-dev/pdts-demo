@@ -15,7 +15,13 @@
 # source_checked = false  a Kenyan lawyer still needs to confirm it
 #                         (printed documents say so)
 
-version = "2026.1"
+version = "2026.2"
+
+# Shown with every flag. PDTS refuses this file if it stops saying that an OB
+# entry is required.
+[notice]
+ob = "OB entry required. This is a flag for review, not a decision."
+ob_source = "National Police Service Standing Orders, Chapter 59 paragraph 18(2) and Appendix 41(a) paragraph 4: every report made to the police is recorded in the OB."
 
 # ---------------------------------------------------------------- A. CATEGORIES
 # What is alleged. An offence's "track" is only its starting point:
@@ -25,7 +31,11 @@ version = "2026.1"
 #   traffic = traffic register
 #   review  = an officer must look at it
 # "raises" lists safeguards that apply whatever answers are given.
-# "cap" (KES): at or above this value, ADR is not flagged.
+# "cap" (KES): at or above this value, ADR is not flagged. These caps are PDTS
+#   screening limits only. The Children Act, the ODPP Diversion Guidelines and the
+#   Police Standing Orders were checked, and none of them sets a figure.
+# "ask_value": the form asks for a value in KES for this category.
+# "words": extra search words for the front desk, including Kiswahili.
 
 [category.sexual]
 label = "Sexual offence"
@@ -35,41 +45,50 @@ label = "Offence against the person"
 label = "Child protection offence"
 [category.property]
 label = "Property offence"
+ask_value = true
 [category.economic]
 label = "Economic offence"
+ask_value = true
 [category.public_order]
 label = "Public order"
 [category.civil]
 label = "Civil, family or land matter"
+ask_value = true
 [category.traffic]
 label = "Traffic offence"
 [category.other]
 label = "Other"
+ask_value = true
 
 # --- Sexual
 [offence.defilement]
 category = "sexual"
 label = "Defilement"
+words = "unajisi najisi child sex"
 track = "formal"
 raises = ["SG1", "SG3"]
 [offence.rape]
 category = "sexual"
 label = "Rape"
+words = "ubakaji baka"
 track = "formal"
 raises = ["SG1"]
 [offence.attempted_rape]
 category = "sexual"
 label = "Attempted rape"
+words = "jaribio la ubakaji"
 track = "formal"
 raises = ["SG1"]
 [offence.indecent_assault]
 category = "sexual"
 label = "Indecent assault"
+words = "touching groping"
 track = "formal"
 raises = ["SG1"]
 [offence.sexual_harassment]
 category = "sexual"
 label = "Sexual harassment"
+words = "unyanyasaji wa kingono"
 track = "formal"
 raises = ["SG1"]
 
@@ -77,170 +96,204 @@ raises = ["SG1"]
 [offence.simple_assault]
 category = "person"
 label = "Simple assault (no injury)"
+words = "shambulio piga fight slap pushed hit"
 track = "adr"
 [offence.grievous_harm]
 category = "person"
 label = "Assault causing grievous harm"
+words = "jeraha gbh wound stab cut panga knife"
 track = "formal"
 raises = ["SG4"]
 [offence.murder]
 category = "person"
 label = "Murder"
+words = "mauaji ua kill death"
 track = "formal"
 raises = ["SG4"]
 [offence.attempted_murder]
 category = "person"
 label = "Attempted murder"
+words = "jaribio la mauaji"
 track = "formal"
 raises = ["SG4"]
 [offence.kidnapping]
 category = "person"
 label = "Kidnapping"
+words = "utekaji nyara abduct"
 track = "formal"
 raises = ["SG4"]
 [offence.gang_offence]
 category = "person"
 label = "Gang offence"
+words = "genge"
 track = "formal"
 raises = ["SG4"]
 [offence.domestic_violence]
 category = "person"
 label = "Domestic violence (physical)"
+words = "dhuluma nyumbani wife husband spouse mume mke beating"
 track = "formal"
 raises = ["SG2"]
 [offence.psychological_abuse]
 category = "person"
 label = "Emotional or psychological abuse"
+words = "insults matusi"
 track = "formal"
 raises = ["SG2"]
 [offence.economic_abuse]
 category = "person"
 label = "Economic abuse by a partner or family member"
+words = "money withheld"
 track = "formal"
 raises = ["SG2"]
 [offence.stalking]
 category = "person"
 label = "Stalking or harassment"
+words = "kufuatwa threats following"
 track = "formal"
 
 # --- Child protection
 [offence.child_abuse]
 category = "child_protection"
 label = "Child abuse"
+words = "dhuluma mtoto"
 track = "formal"
 raises = ["SG3"]
 [offence.child_neglect]
 category = "child_protection"
 label = "Child neglect"
+words = "kutelekeza mtoto unfed"
 track = "formal"
 raises = ["SG3"]
 [offence.child_trafficking]
 category = "child_protection"
 label = "Child trafficking"
+words = "ulanguzi"
 track = "formal"
 raises = ["SG3"]
 [offence.child_labour]
 category = "child_protection"
 label = "Child labour"
+words = "ajira ya watoto"
 track = "formal"
 raises = ["SG3"]
 [offence.child_abandonment]
 category = "child_protection"
 label = "Child abandonment"
+words = "mtoto ametupwa baby left"
 track = "formal"
 raises = ["SG3"]
 
 # --- Property
-# The two 20,000 caps are PROVISIONAL. No legal source has been confirmed.
+# The two 20,000 caps are PROVISIONAL.
 [offence.theft]
 category = "property"
 label = "Theft"
+words = "wizi iba steal stolen phone simu shoplifting"
 track = "adr"
 cap = 20000
 [offence.malicious_damage]
 category = "property"
 label = "Malicious damage"
+words = "uharibifu broken fence window"
 track = "adr"
 cap = 20000
 [offence.robbery]
 category = "property"
 label = "Robbery"
+words = "unyanganyi mugging snatched"
 track = "formal"
 raises = ["SG4"]
 [offence.robbery_violence]
 category = "property"
 label = "Robbery with violence or armed robbery"
+words = "wizi wa mabavu gun bunduki"
 track = "formal"
 raises = ["SG4"]
 
 # --- Economic
-# The 50,000 caps are PROVISIONAL. No legal source has been confirmed.
+# The 50,000 caps are PROVISIONAL. ODPP Guidelines paragraph 56 counts economic
+# crime, corruption and serious financial loss against diversion.
 [offence.false_pretences]
 category = "economic"
 label = "Obtaining by false pretences"
+words = "ulaghai con tapeli cheated"
 track = "adr"
 cap = 50000
 [offence.money_fraud]
 category = "economic"
 label = "Money fraud"
+words = "ulaghai mpesa scam"
 track = "adr"
 cap = 50000
 [offence.cheque_fraud]
 category = "economic"
 label = "Cheque fraud"
+words = "hundi bounced"
 track = "adr"
 cap = 50000
 [offence.cybercrime]
 category = "economic"
 label = "Cybercrime"
+words = "online hacking mtandao"
 track = "formal"
 [offence.forgery]
 category = "economic"
 label = "Forgery"
+words = "ughushi fake documents"
 track = "formal"
 [offence.embezzlement]
 category = "economic"
 label = "Embezzlement"
+words = "ubadhirifu"
 track = "formal"
 [offence.bribery]
 category = "economic"
 label = "Bribery"
+words = "rushwa hongo corruption"
 track = "formal"
 
 # --- Public order (usually no complainant who could agree to ADR)
 [offence.drunk_disorderly]
 category = "public_order"
 label = "Drunk and disorderly"
+words = "ulevi mlevi noise kelele"
 track = "review"
 [offence.loitering]
 category = "public_order"
 label = "Loitering"
+words = "uzururaji"
 track = "review"
 
 # --- Civil, family, land
 [offence.maintenance]
 category = "civil"
 label = "Child support or maintenance"
+words = "matunzo ya mtoto child upkeep"
 track = "civil"
 office = "children_maintenance"
 [offence.family_argument]
 category = "civil"
 label = "Family argument (non-violent)"
+words = "ugomvi wa familia quarrel"
 track = "civil"
 office = "family"
 [offence.crop_damage]
 category = "civil"
 label = "Cattle trespass or crop damage"
+words = "mifugo mazao cows ngombe goats"
 track = "civil"
 office = "crop_damage"
 [offence.boundary]
 category = "civil"
 label = "Neighbour or boundary dispute"
+words = "mpaka shamba land ardhi plot"
 track = "civil"
 office = "land"
 [offence.debt]
 category = "civil"
 label = "Debt dispute"
+words = "deni loan mkopo owed"
 track = "civil"
 office = "small_claims"
 
@@ -248,16 +301,19 @@ office = "small_claims"
 [offence.minor_traffic]
 category = "traffic"
 label = "Minor traffic offence (instant fine)"
+words = "trafiki speeding"
 track = "traffic"
 office = "traffic"
 [offence.no_licence]
 category = "traffic"
 label = "Driving without a valid licence"
+words = "leseni"
 track = "traffic"
 office = "traffic"
 [offence.expired_insurance]
 category = "traffic"
 label = "Expired insurance"
+words = "bima"
 track = "traffic"
 office = "traffic"
 
@@ -265,6 +321,7 @@ office = "traffic"
 [offence.other]
 category = "other"
 label = "Other (describe)"
+words = "nyingine"
 track = "review"
 
 # ----------------------------------------------------------- B. SAFEGUARD FLAGS
@@ -273,24 +330,30 @@ track = "review"
 [safeguard.SG1]
 label = "Sexual element"
 question = "Is there any sexual element to this report?"
+note = "Interview in private, away from the person complained against, with a support person (Standing Orders, Chapter 22 paragraph 7). For injuries, the Post-Rape Care Form is used instead of the P3 (Chapter 42 paragraph 3)."
 [safeguard.SG2]
 label = "Partner or family violence, threats or control"
 question = "Is there violence, threats or control by a partner, former partner or family member?"
+note = "Interview in private, away from the person complained against. Plan for the safety of anyone at risk before the interview ends (Standing Orders, Chapter 22 paragraph 7)."
 [safeguard.SG3]
 label = "Child victim or child at risk"
 question = "Is anyone under 18 the victim, or at risk of harm?"
+note = "Interview a child with an appropriate adult present (Standing Orders, Chapter 22 paragraph 7)."
 [safeguard.SG4]
 label = "Injury, weapon or threat to life"
 question = "Was there an injury, a weapon, or a threat to life?"
+note = "For injuries, the P3 medical form is used, except in sexual offences (Standing Orders, Chapter 42 paragraph 3)."
 [safeguard.SG5]
 label = "Pressure, fear or unable to consent freely"
 question = "Is anyone under pressure, afraid, or unable to agree freely?"
+note = "Speak to the person alone. ADR needs free agreement from both sides."
 [safeguard.SG6]
 label = "Person complained against is under 12"
 [safeguard.SG7]
 label = "Person complained against is aged 12 to 17"
 [safeguard.SG8]
 label = "Vulnerable person (support note)"
+note = "If the vulnerable person is the one complained against, tell the prosecutor: diversion must be considered whatever the offence (ODPP Diversion Guidelines, paragraph 44)."
 
 [vulnerability.elderly]
 label = "Elderly (65 or over)"
@@ -308,17 +371,25 @@ note = "Medical condition recorded: consider medical attention."
 label = "Pregnant"
 note = "Pregnancy recorded: consider medical and welfare needs."
 
+[vulnerability.addiction]
+label = "Alcohol or drug addiction"
+note = "Addiction recorded: consider treatment or counselling support."
+
 # ------------------------------------------------------------- ADR CONDITIONS
 # "allow" answers are needed before ADR can be flagged. "block" answers point
 # to the formal process. Anything else goes to an officer to review.
+# "skip_if_safeguard": the question is not asked when a safeguard answer is Yes or
+# the person is under 18, so a victim at risk is never asked about ADR.
 
 [adr.complainant_willingness]
 label = "Is the complainant willing to try ADR?"
+skip_if_safeguard = true
 options = { willing = "Willing", declined = "Declines ADR", indifferent = "Indifferent or unsure" }
 allow = ["willing"]
 block = ["declined"]
 [adr.respondent_willingness]
 label = "Is the person complained against willing to try ADR?"
+skip_if_safeguard = true
 options = { willing = "Willing", declined = "Unwilling", indifferent = "Indifferent or unsure" }
 allow = ["willing"]
 block = ["declined"]
@@ -345,10 +416,12 @@ text = "The person complained against is under 18. Flagged for the Children's Of
 [flag.FORMAL_PROTECT]
 label = "Formal process + protection"
 caution = 6
+follow_up_days = 14
 text = "A safeguard applies, so ADR and civil referral are not flagged. Consider protection services for anyone at risk."
 [flag.FORMAL]
 label = "Formal process"
 caution = 5
+follow_up_days = 14
 text = "On the facts recorded, ADR and civil referral are not flagged."
 [flag.REVIEW]
 label = "Officer to review"
@@ -359,7 +432,7 @@ text = "PDTS cannot suggest a channel from the facts recorded. An officer needs 
 label = "May suit ADR"
 caution = 3
 follow_up_days = 14
-text = "On the facts recorded, this case may suit alternative dispute resolution (Article 159(2)(c) of the Constitution)."
+text = "On the facts recorded, this case may suit alternative dispute resolution (Article 159(2)(c) of the Constitution). If the person is arrested or may be charged, only the Public Prosecutor can offer diversion. Police may ask for it to be considered (ODPP Diversion Guidelines, paragraphs 7 and 10)."
 [flag.CIVIL]
 label = "May suit civil referral"
 caution = 2
@@ -432,6 +505,27 @@ id = "R11"
 flag = "REVIEW"
 reason = "The facts are incomplete, or no other rule fits."
 
+# ----------------------------------------------------------- WHAT HAPPENED NEXT
+# Asked later, under "Update case", not at intake. These answers show whether
+# people were held in cases that looked suitable for another channel, and why.
+# They never change the review flag.
+
+[progress.custody]
+label = "Was the person complained against held?"
+hint = "Choose the furthest stage reached."
+options = { not_held = "Not held", under_24 = "Held, released within 24 hours", over_24 = "Held more than 24 hours", bond = "Held, then released on bail or bond", charged_free = "Charged in court without being held", charged = "Held, then charged and released by the court", remanded = "Remanded in custody" }
+held = ["under_24", "over_24", "bond", "charged", "remanded"]
+[progress.held_reason]
+label = "Main reason held"
+options = { serious = "Seriousness of the case", abscond = "Might not attend court", no_bail = "Could not pay bail or find a surety", safety = "Safety of a person", no_service = "No mediator, office or service available", court = "Waiting for court", other = "Other or not known" }
+[progress.family]
+label = "Is this person a main earner or carer at home?"
+hint = "Do not record names or details of the family."
+options = { yes = "Yes", no = "No", unknown = "Not known" }
+[progress.referral]
+label = "Result of the ADR or referral"
+options = { waiting = "Waiting", accepted = "Accepted by the office", kept = "Settled, agreement kept", broken = "Agreement broken", failed = "No agreement, or someone did not attend", withdrew = "Complainant withdrew", none = "Not referred" }
+
 # ------------------------------------------------------- OFFICES AND LEGAL TEXT
 
 [office.children_maintenance]
@@ -476,7 +570,7 @@ office = "Children's Officer"
 source_checked = true
 under_12 = "A person under 12 is not criminally responsible for any act or omission (Children Act, section 221(1))."
 under_14 = "A child under 14 is presumed unable to tell right from wrong unless a court is satisfied otherwise (Children Act, section 221(2))."
-from_12 = "Where the child is eligible, diversion is considered first by an authorised or judicial officer (Children Act, section 227)."
+from_12 = "Where the child is eligible, diversion is considered first (Children Act, section 227). Prosecutors must consider it for every child (ODPP Diversion Guidelines, paragraph 35)."
 notify = "If a child is arrested, summonsed or given a written notice, the parent or guardian and the Secretary of Children's Services or an authorised officer must be notified within 24 hours (Children Act, section 218(1))."
 privacy = "Publishing information that may identify a child offender is an offence (Children Act, section 220)."
 care = "Where the child is in need of care and protection, sections 144 and 145 of the Children Act apply."

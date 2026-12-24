@@ -26,7 +26,7 @@ PDTS creates a consistent record at the first point of contact, so that policy m
 An officer records the facts of a complaint. PDTS keeps three things apart:
 
 - **Offence category:** what is alleged. A mixed case can have up to five offences.
-- **Safeguard flags:** any number. Five questions are asked in every case: sexual element, partner or family violence, child victim, injury or weapon, and pressure or fear. Age and vulnerability are added automatically.
+- **Safeguard flags:** any number. Five safety questions are asked in every case: sexual element, partner or family violence, child victim, injury or weapon, and pressure or fear. Age and vulnerability are added automatically.
 - **Review flag:** exactly one, worked out from the rules below. The first match wins. If a case has several offences, the most cautious flag wins.
 
 | Rule | Condition | Review flag |
@@ -43,13 +43,36 @@ An officer records the facts of a complaint. PDTS keeps three things apart:
 | R10 | Every ADR condition is met | May suit ADR |
 | R11 | Anything else | Officer to review |
 
+Someone who may be at risk is never asked about ADR: once a safety question is answered "Yes", or the person complained against is under 18, the willingness questions disappear.
+
 Each result says why the flag was given and shows whether the OB entry is **Made** or **Pending**. Pending entries stay on a reminder list until they are made. An officer who disagrees with a flag can escalate the case; the original flag stays on record.
+
+### What happened next
+
+Later, an officer can use **Update** to record:
+
+| Field | Why it matters |
+|---|---|
+| Was the person held, and how far did it go | Shows custody in cases that looked suitable for another route |
+| Main reason held | Shows what stood in the way, such as no surety or no mediator available |
+| Main earner or carer (yes, no, not known) | Shows the effect on families, with no names or details |
+| Result of the ADR or referral | Shows whether agreements are kept |
+| Date of each step | Shows how long each route takes |
+
+The main figure in the commander's view is **how many people were held in cases that may have suited ADR or civil referral, and why**. These answers never change the flag. PDTS does not say that holding anyone was wrong.
+
+### Made for a busy front desk
+
+- Type what is alleged in English or Kiswahili ("stolen phone", "wizi", "deni") and pick the match, or use the full list.
+- Only the questions a case needs are shown.
+- If something is missing, everything still needed is listed at once and marked on the form.
+- Pressing Enter never saves a case by accident, and unsaved work is not cleared without asking.
 
 ---
 
 ## Changing the rules
 
-All categories, questions, value limits, rules and legal text are in one file: **`rules.toml`**.
+All categories, questions, answer lists, search words, value limits, rules and legal text are in one file: **`rules.toml`**.
 
 1. Edit `rules.toml` in a text editor and change `version`.
 2. Check it: `python rules.py`
@@ -57,7 +80,7 @@ All categories, questions, value limits, rules and legal text are in one file: *
 
 PDTS refuses a file that would let ADR, civil referral or the traffic register override a safeguard, or that says an OB entry is not needed. If the file is refused or damaged, cases can still be recorded and are all marked "Officer to review".
 
-**Provisional:** the value limits (KES 20,000 and 50,000) have no confirmed legal source. Legal text marked `source_checked = false` still needs a Kenyan lawyer, and printed letters say so.
+**Provisional:** the value limits (KES 20,000 and 50,000) are screening limits chosen for PDTS. The Children Act, the ODPP Diversion Guidelines and the Police Standing Orders were checked, and none of them sets a figure. The Kiswahili search words should be checked by officers who will use them. Legal text marked `source_checked = false` still needs a Kenyan lawyer, and printed letters say so.
 
 ---
 
@@ -77,6 +100,10 @@ All screenshots show invented sample data.
 
 ![PDTS triage result](triage-result.png)
 
+**Recording what happened next**
+
+![PDTS update form](update-case.png)
+
 **Case log**
 
 ![PDTS case log](case-log.png)
@@ -94,7 +121,11 @@ PDTS is designed around existing Kenyan law rather than proposing new policy:
 - Article 159(2)(c) of the Constitution: alternative dispute resolution
 - Article 50(9): the victim's right to be heard
 - Children Act (Cap. 141), sections 8, 32, 110, 111, 144, 145, 218, 220, 221 and 227
-- ODPP Diversion Policy and Guidelines (2019)
+- National Police Service Standing Orders (Legal Notice 100 of 2017): Chapter 59 paragraph 18 and Appendix 41(a) paragraph 4 (Occurrence Book), Chapter 22 paragraph 7 (interviewing victims), Chapter 42 paragraph 3 (P3 and Post-Rape Care forms)
+- ODPP Diversion Policy and Guidelines (2019):
+  - Only the Public Prosecutor can offer diversion (paragraph 7). Police may ask for it (paragraph 10). A PDTS flag is neither.
+  - Diversion must be considered for petty offences, children and vulnerable people (paragraphs 34, 35 and 44).
+  - Felonies, repeat offenders and people diverted before need exceptional circumstances (paragraph 48). PDTS does not flag repeat offenders for ADR, and sends people diverted before to an officer to review. It does **not** sort offences into felonies and misdemeanours. A lawyer should confirm which offences that may be flagged for ADR, theft in particular, are felonies.
 - Section 117, Traffic Act
 - Mental Health Act, Cap. 248
 - Data Protection Act, 2019
@@ -107,7 +138,7 @@ PDTS is designed around existing Kenyan law rather than proposing new policy:
 - Text fields refuse phone numbers, ID numbers, vehicle registrations and email addresses. They warn about possible names, but **cannot catch every name**, so officers must not type them.
 - The officer's name or badge number is recorded for accountability. "End shift" clears it. There is no login yet, so it is not proof of who made an entry.
 - No drafts are kept in the browser.
-- Exports leave out references, exact ages, dates and descriptions. Counts below 5 are hidden, along with others that would reveal them. Case lines are hidden step by step until at least five look alike. Someone who compares several exports over time, or already knows a lot about a case, could still learn something, so share exports with care.
+- Exports leave out references, exact ages, dates and descriptions. Custody and family answers appear only as station totals, never on a case line. Counts below 5 are hidden, along with others that would reveal them. Case lines are hidden step by step until at least five look alike. Someone who compares several exports over time, or already knows a lot about a case, could still learn something, so share exports with care.
 - Every change is written to an audit log with the server's time. The app cannot edit or delete that log.
 - **In this public demo**, each visitor gets a private temporary database, deleted about three hours after last use.
 
@@ -146,7 +177,6 @@ Use one worker so each visitor's session stays with the same process.
 ## Roadmap
 
 - Pilot at one station with a partner organisation
-- A family-impact field in the vulnerability check (for example, primary breadwinner or caregiver)
 - Officer login in the station build
 - Legal review of the value limits and references
 - Technical documentation

@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
 
     def db(self):
         with self.c.session_transaction() as s:
-            return sqlite3.connect(os.path.join(pdts.DEMO_DIR, 'v2_%s.db' % s['sid']))
+            return sqlite3.connect(os.path.join(pdts.DEMO_DIR, 'v%s_%s.db' % (pdts.SCHEMA_VERSION, s['sid'])))
 
     def export(self, kind, station='THK001'):
         r = self.c.get('/api/export/%s?station_id=%s' % (kind, station))
@@ -55,11 +55,11 @@ class Base(unittest.TestCase):
 
 class Records(Base):
     def test_ob_is_pending_until_made_and_always_required(self):
+        self.assertIn('OB entry required', self.c.get('/api/config').json['ob_notice'])
         out = self.add()
-        self.assertIn('OB entry required', out['ob_notice'])
         self.assertEqual((out['record']['flag'], out['record']['ob_status']), ('ADR', 'Pending'))
         ref = out['record']['ref']
-        self.put(ref, action='resolve', outcome='Agreement reached')
+        self.put(ref, action='update', referral='kept', status='Closed')
         self.assertEqual(self.rows()[0]['ob_status'], 'Pending')     # closing a case does not clear it
         self.assertEqual(self.put(ref, action='ob_made')['record']['ob_status'], 'Made')
 
@@ -85,14 +85,35 @@ class Records(Base):
     def test_updates(self):
         ref = self.add()['record']['ref']
         self.put('PDTS/THK/2026/999', 404, action='ob_made')
-        self.put(ref, 400, action='escalate', outcome='Other', notes='short')
-        self.put(ref, 400, action='delete')
-        self.put(ref, 400, action=['resolve'])
-        self.put(ref, 400, action='resolve', outcome=['Other'])
-        self.put(ref, 400, action='resolve', outcome='made up')
-        r = self.put(ref, action='escalate', outcome='Mediation failed', notes='No agreement was reached')['record']
-        self.assertEqual((r['status'], r['flag']), ('Escalated', 'ADR'))
-        self.put(ref, 400, action='resolve', outcome='Other')
+        for bad in ({'action': 'delete'}, {'action': ['update']}, {}, {'custody': 'made up'}, {'custody': ['bond']},
+                    {'referral': 5}, {'status': 'Gone'}, {'status': ['Closed']}, {'date': 'soon', 'custody': 'bond'},
+                    {'date': '2020-01-01', 'custody': 'bond'}, {'date': '2999-01-01', 'custody': 'bond'},
+                    {'status': 'Escalated', 'notes': 'short'}, {'status': 'Closed'},
+                    {'status': 'Closed', 'referral': 'waiting'}):
+            with self.subTest(bad):
+                self.put(ref, 400, **{'action': 'update', **bad})
+        r = self.put(ref, action='update', status='Escalated', notes='No agreement was reached')
+        self.assertEqual((r['record']['status'], r['record']['flag'], r['consent'], r['referral']), ('Escalated', 'ADR', False, False))
+        self.put(ref, 400, action='update', status='Closed')
+        self.put(ref, 400, action='update', status='Open')
+        self.put(self.add(offences=['rape'])['record']['ref'], 400, action='update', status='Escalated', notes='No agreement was reached')
+
+    def test_progress_is_kept_with_its_dates_and_never_changes_the_flag(self):
+        made = self.add()['record']
+        r = self.put(made['ref'], action='update', custody='over_24', held_reason='no_bail', family='yes')['record']
+        self.assertEqual((r['custody'], r['held_reason'], r['family'], r['custody_date']), ('over_24', 'no_bail', 'yes', made['date']))
+        self.assertEqual((r['referral_date'], r['closed_date'], r['flag'], r['ob_status']), ('', '', 'ADR', 'Pending'))
+        self.put(made['ref'], 400, action='update', custody='over_24')               # nothing changed
+        r = self.put(made['ref'], action='update', custody='not_held')['record']
+        self.assertEqual((r['held_reason'], r['family']), ('', 'yes'))               # no reason without being held
+        db = self.db()
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM audit WHERE ref = ? AND action = 'UPDATE'", (made['ref'],)).fetchone()[0], 2)
+        db.close()
+
+    def test_saved_case_can_be_opened_again(self):
+        out = self.add()
+        self.assertEqual(self.c.get('/api/records/' + out['record']['ref']).json, out)
+        self.assertEqual(self.c.get('/api/records/PDTS/THK/2026/999').status_code, 404)
 
     def test_bad_input_is_refused_not_crashed(self):
         for bad in ({'age': 0}, {'age': 121}, {'age': '30'}, {'age': True}, {'value': -1}, {'value': 10 ** 30}, {'value': 1.5},
@@ -157,7 +178,7 @@ class Privacy(Base):
             with self.subTest(t):
                 self.add(400, description=t)
                 self.add(400, offences=['other'], other_specify=t)
-                self.put(ref, 400, action='resolve', outcome='Other', notes=t)
+                self.put(ref, 400, action='update', notes=t)
         self.add(description='on 2026-12-01 about 20,000 to 1,500,000 shillings, plots 12 and 14')
 
     def test_possible_names_must_be_checked(self):
@@ -186,6 +207,23 @@ class Privacy(Base):
         rows = self.export('register', 'NRB001')
         self.assertIn(['Total cases recorded', '<5'], rows)
         self.assertFalse(any(v in ('1', '2', '3', '4') for r in rows for v in r))
+
+    def test_register_counts_people_held_without_giving_small_groups_away(self):
+        def held_part():
+            rows = self.export('register')
+            return dict(r for r in rows[[r and r[0] for r in rows].index('Held, among cases that may suit ADR or civil referral') + 1:] if len(r) == 2)
+        refs = [self.add()['record']['ref'] for _ in range(4)]
+        self.assertEqual(list(held_part()), ['Too few cases to show'])
+        refs += [self.add()['record']['ref'] for _ in range(8)]
+        for i, ref in enumerate(refs):
+            self.put(ref, action='update', custody='bond' if i < 6 else 'not_held', **({'held_reason': 'no_bail', 'family': 'yes'} if i < 6 else {}))
+        got = held_part()
+        self.assertEqual((got['Held'], got['Not held'], got['Could not pay bail or find a surety'], got['Yes']), ('6', '6', '6', '6'))
+        self.put(refs[0], action='update', custody='not_held')
+        self.put(refs[1], action='update', custody='not_held')
+        got = held_part()
+        self.assertFalse(set(got.values()) & {'1', '2', '3', '4'})
+        self.assertNotIn('Could not pay bail or find a surety', got)
 
     def test_hidden_counts_cannot_be_worked_out(self):
         for counts in itertools.product(range(9), repeat=3):
