@@ -1,0 +1,17 @@
+{% extends "_doc.html" %}{% block body %}
+<h1>Referral to the Children's Officer</h1>
+<p class="right"><b>Date:</b> {{ today }}</p>
+<p><b>To:</b> {{ law.office }}, {{ station.sub_county }}</p>
+<p><b>From:</b> {{ station.station_name }}</p>
+<p><b>Confidential.</b> {{ law.privacy }}</p>
+<p><b>Case reference:</b> {{ case.ref }}</p>
+<p><b>Report:</b> {{ case.offence_labels|join('; ') }}</p>
+<p><b>Age recorded:</b> {{ case.age }} years</p>
+{% if case.age < 12 %}<p>{{ law.under_12 }} {{ law.care }}</p>
+{% else %}<p>{% if case.age < 14 %}{{ law.under_14 }} {% endif %}{{ law.from_12 }}</p>
+{% endif %}<p>{{ law.notify }}</p>
+{% if not law.source_checked %}<p><i>[Legal references to be confirmed before use.]</i></p>{% endif %}
+<p>Your assessment is requested.</p>
+<p class="sign">Officer: {{ case.officer }}</p>
+<p class="stamp">Police stamp</p>
+{% endblock %}

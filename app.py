@@ -2,46 +2,45 @@
 PDTS public demo server.
 
 Every visitor gets a private, temporary database seeded with INVENTED cases.
-No real data is stored or should be entered. Server-side file, backup and print
-endpoints are disabled. Run locally:  python app.py
+It is DELETED after a few hours, so this demo must not hold real cases.
+Run locally:  python app.py
+
+The version for a police station is station.py. Both share core.py.
 """
+import datetime
+import json
 import os
 import re
-import json
-import time
-import uuid
+import secrets
 import sqlite3
 import tempfile
-import datetime
-from flask import Flask, request, jsonify, render_template, session
+import threading
+import time
+import uuid
 
-app = Flask(__name__)
-app.secret_key = os.environ.get('PDTS_SECRET') or os.urandom(24)
-app.config.update(
-    MAX_CONTENT_LENGTH=64 * 1024,          # reject large requests
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE='Lax',
-    SESSION_COOKIE_SECURE=bool(os.environ.get('PDTS_HTTPS')),
-)
+from flask import jsonify, session
 
-APP_VERSION = '1.0.0-demo'
-SCHEMA_VERSION = '1'
-MAX_RECORDS = 60            # per visitor session
+import core
+from core import app
+
+MAX_RECORDS = 100           # per visitor session, including the sample cases
 SESSION_TTL = 3 * 3600      # temp databases older than this are deleted
-MAX_FIELD_LEN = 2000
-HERE = os.path.dirname(os.path.abspath(__file__))
-DEMO_DIR = os.path.join(tempfile.gettempdir(), 'pdts_demo_sessions')
-os.makedirs(DEMO_DIR, exist_ok=True)
+PURGE_EVERY = 600
 SID_RE = re.compile(r'^[0-9a-f]{32}$')
 
-LOG_COLS = ['ref', 'station_id', 'date', 'offence_category', 'offence_detail', 'other_specify',
-            'value', 'exact_age', 'age_band', 'gender', 'vulnerability', 'sub_county',
-            'offender_behaviour', 'prior_history', 'offender_willingness',
-            'complainant_willingness', 'route', 'kind', 'ob', 'desc', 'follow_up_date',
-            'officer', 'party_details', 'resolution_notes', 'created_at', 'resolved_at',
-            'override_note', 'anonymous_informant']
-REQUIRED = ['ref', 'date', 'value', 'route', 'kind', 'ob', 'desc']
-DEFAULTS = {'exact_age': 0, 'party_details': '[]'}
+
+def demo_dir():
+    """A folder only this user can read. A folder made by someone else is not used."""
+    path = os.path.join(tempfile.gettempdir(), 'pdts_demo_sessions')
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    if hasattr(os, 'getuid'):
+        if os.lstat(path).st_uid != os.getuid() or os.path.islink(path):
+            return tempfile.mkdtemp(prefix='pdts_demo_')
+        os.chmod(path, 0o700)
+    return path
+
+
+DEMO_DIR = demo_dir()
 
 STATIONS = [
     ('BGM001', 'BGM', 'Bungoma Main Police Station', 'Bungoma Central', 'Bungoma', 'Western'),
@@ -57,65 +56,52 @@ STATIONS = [
 ]
 
 
-def clean(v):
-    """Trim overlong text so nobody can stuff the demo database."""
-    if isinstance(v, str):
-        return v[:MAX_FIELD_LEN]
-    return v
-
-
-def insert_log(conn, data):
-    for k in REQUIRED:
-        if k not in data:
-            raise KeyError(k)
-    row = []
-    for col in LOG_COLS:
-        v = data.get(col, DEFAULTS.get(col, ''))
-        if col == 'anonymous_informant' and isinstance(v, bool):
-            v = 'Yes' if v else 'No'
-        row.append(clean(v))
-    conn.execute('INSERT INTO logs (%s) VALUES (%s)' % (
-        ','.join('"%s"' % c for c in LOG_COLS), ','.join('?' * len(LOG_COLS))), row)
-    conn.execute('INSERT INTO audit (ref, action, detail, timestamp) VALUES (?,?,?,?)',
-                 (data['ref'], 'CREATED', clean(data['route']), data.get('created_at', '')))
+def open_db(path):
+    conn = sqlite3.connect(path, timeout=10, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    return core.transaction(conn)
 
 
 def create_db(path):
-    with sqlite3.connect(path) as conn:
-        conn.execute('''CREATE TABLE stations (
-            station_id TEXT PRIMARY KEY, station_code TEXT UNIQUE, station_name TEXT,
-            sub_county TEXT, county TEXT, region TEXT)''')
-        conn.execute('''CREATE TABLE logs (
-            ref TEXT PRIMARY KEY, station_id TEXT, date TEXT,
-            offence_category TEXT, offence_detail TEXT, other_specify TEXT,
-            value INTEGER, exact_age INTEGER, age_band TEXT,
-            gender TEXT, vulnerability TEXT, sub_county TEXT,
-            offender_behaviour TEXT, prior_history TEXT, offender_willingness TEXT,
-            complainant_willingness TEXT,
-            route TEXT, kind TEXT, ob TEXT, desc TEXT,
-            follow_up_date TEXT, officer TEXT, party_details TEXT, resolution_notes TEXT,
-            created_at TEXT, resolved_at TEXT, override_note TEXT,
-            anonymous_informant TEXT)''')
-        conn.execute('''CREATE TABLE audit (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ref TEXT, action TEXT, detail TEXT, timestamp TEXT)''')
-        conn.executemany('INSERT INTO stations VALUES (?,?,?,?,?,?)', STATIONS)
-        seed = os.path.join(HERE, 'seed_demo.json')
-        if os.path.exists(seed):
-            with open(seed, encoding='utf-8') as f:
-                for rec in json.load(f):
-                    insert_log(conn, rec)
+    """Built under another name, then moved, so nobody sees a half-made database."""
+    part = path + '.' + secrets.token_hex(4) + '.new'
+    conn = sqlite3.connect(part)
+    conn.executescript(core.SCHEMA)
+    conn.executemany('INSERT INTO stations VALUES (?,?,?,?,?,?)', STATIONS)
+    conn.commit()
+    conn.close()
+    with open(os.path.join(core.HERE, 'seed_demo.json'), encoding='utf-8') as f:
+        seed = json.load(f)
+    if not core.RULES.error:                      # the sample cases use its offence names
+        with open_db(part) as conn:
+            last_month = core.now().replace(day=1) - datetime.timedelta(days=1)
+            for s in seed:
+                when = last_month.replace(day=s['last_month_day']) if 'last_month_day' in s \
+                    else core.now() - datetime.timedelta(days=s['days_ago'])
+                ref = core.insert_case(conn, core.check_case(s), when)
+                if s.get('update'):
+                    core.change_case(conn, ref, {'action': 'update', 'officer': s['officer'], **s['update']},
+                                when + datetime.timedelta(days=s['update']['after_days']))
+    os.replace(part, path)
 
 
 def purge_old():
-    now = time.time()
     for name in os.listdir(DEMO_DIR):
         p = os.path.join(DEMO_DIR, name)
         try:
-            if now - os.path.getmtime(p) > SESSION_TTL:
+            if time.time() - os.path.getmtime(p) > SESSION_TTL:
                 os.remove(p)
         except OSError:
             pass
+
+
+def purge_forever():
+    while True:
+        purge_old()
+        time.sleep(PURGE_EVERY)
+
+
+threading.Thread(target=purge_forever, daemon=True).start()
 
 
 def db_file():
@@ -123,111 +109,44 @@ def db_file():
     if not sid or not SID_RE.match(sid):
         sid = uuid.uuid4().hex
         session['sid'] = sid
-    path = os.path.join(DEMO_DIR, sid + '.db')
+    path = os.path.join(DEMO_DIR, 'v%s_%s.db' % (core.SCHEMA_VERSION, sid))
     if not os.path.exists(path):
-        purge_old()
         create_db(path)
     else:
         os.utime(path, None)
     return path
 
 
-@app.after_request
-def headers(resp):
-    resp.headers['X-Content-Type-Options'] = 'nosniff'
-    resp.headers['X-Frame-Options'] = 'DENY'
-    resp.headers['Referrer-Policy'] = 'no-referrer'
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
+class DemoStore:
+    demo, limit = True, MAX_RECORDS
+
+    def stations(self):
+        return STATIONS
+
+    def connect(self):
+        return open_db(db_file())
+
+    def officer(self, data):
+        return core.officer_name(data)
+
+    def guard(self):
+        return None
+
+    def commander_only(self):
+        pass
+
+    def config(self):
+        return {'demo': True, 'commander': True}
 
 
-@app.route('/')
-def index():
-    return render_template('index.html')
-
-
-@app.route('/api/stations', methods=['GET'])
-def get_stations():
-    with sqlite3.connect(db_file()) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute('SELECT * FROM stations ORDER BY station_name').fetchall()
-    return jsonify([dict(r) for r in rows])
-
-
-@app.route('/api/records', methods=['GET'])
-def get_records():
-    with sqlite3.connect(db_file()) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute('SELECT * FROM logs ORDER BY created_at DESC, ref DESC').fetchall()
-    return jsonify([dict(r) for r in rows])
-
-
-@app.route('/api/records', methods=['POST'])
-def add_record():
-    data = request.get_json(silent=True) or {}
-    try:
-        with sqlite3.connect(db_file()) as conn:
-            if conn.execute('SELECT COUNT(*) FROM logs').fetchone()[0] >= MAX_RECORDS:
-                return jsonify({'status': 'error',
-                                'message': 'Demo limit reached. Use "Clear" to start again.'}), 400
-            insert_log(conn, data)
-        return jsonify({'status': 'success'})
-    except KeyError:
-        return jsonify({'status': 'error', 'message': 'Missing required field.'}), 400
-    except sqlite3.Error:
-        return jsonify({'status': 'error', 'message': 'Could not save this record.'}), 400
-
-
-@app.route('/api/records/<path:ref>', methods=['PUT'])
-def update_record(ref):
-    data = request.get_json(silent=True) or {}
-    try:
-        with sqlite3.connect(db_file()) as conn:
-            conn.execute('UPDATE logs SET resolution_notes = ?, resolved_at = ? WHERE ref = ?',
-                         (clean(data.get('resolution_notes', '')), data.get('resolved_at', ''), ref))
-            conn.execute('INSERT INTO audit (ref, action, detail, timestamp) VALUES (?,?,?,?)',
-                         (ref, data.get('action', 'UPDATE'),
-                          clean(data.get('resolution_notes', '')), data.get('resolved_at', '')))
-        return jsonify({'status': 'success'})
-    except sqlite3.Error:
-        return jsonify({'status': 'error', 'message': 'Could not update this record.'}), 400
+core.STORE = DemoStore()
 
 
 @app.route('/api/records', methods=['DELETE'])
 def clear_records():
-    """Clears only THIS visitor's temporary records, then re-seeds the invented cases."""
-    path = db_file()
-    try:
-        os.remove(path)
-    except OSError:
-        pass
-    create_db(path)
+    """Demo only: puts THIS visitor's temporary records back to the invented cases."""
+    create_db(db_file())
     return jsonify({'status': 'success'})
-
-
-def disabled():
-    return jsonify({'status': 'error',
-                    'message': 'Disabled in the public demo (it writes to the server).'}), 403
-
-
-@app.route('/api/save_file', methods=['POST'])
-def save_file():
-    return disabled()
-
-
-@app.route('/api/print_html', methods=['POST'])
-def print_html_route():
-    return disabled()
-
-
-@app.route('/api/backup', methods=['POST'])
-def backup_db():
-    return disabled()
-
-
-@app.route('/api/version', methods=['GET'])
-def version():
-    return jsonify({'app_version': APP_VERSION, 'schema_version': SCHEMA_VERSION})
 
 
 if __name__ == '__main__':

@@ -1,0 +1,30 @@
+{# Station version only, for the station commander. #}
+<section id="v-settings" class="hidden">
+  <div class="alert error hidden" id="set-error" role="alert"></div>
+  <div class="alert ok hidden" id="set-ok" role="status"></div>
+  <div class="panel"><h2>Officers</h2>
+    <p class="hint">Everyone signs in with their own service number, so each entry shows who made it.</p>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Service number</th><th>Role</th><th>Account</th><th>Actions</th></tr></thead><tbody id="set-users"></tbody></table></div>
+    <form id="add-officer" novalidate><h3>Add someone</h3><div class="grid three">
+      <div class="fld"><label for="ao-name">Rank and name</label><input id="ao-name" autocomplete="off" maxlength="60"></div>
+      <div class="fld"><label for="ao-number">Service number</label><input id="ao-number" autocomplete="off" maxlength="30"></div>
+      <div class="fld"><label for="ao-role">Role</label><select id="ao-role"><option value="officer">Officer</option><option value="commander">Station commander</option></select></div>
+    </div><div class="btnrow"><button class="btn btn-p">Add</button></div></form>
+  </div>
+  <div class="two">
+  <div class="panel"><h2>Backups</h2>
+    <p id="bk-status"></p>
+    <p class="hint">PDTS makes an encrypted copy when it opens, when it closes, and every hour if something changed. Choose a USB drive. Use two drives in turn, and keep the spare one locked away.</p>
+    <div class="fld"><label for="bk-folder">Backup folder</label><input id="bk-folder" autocomplete="off"></div>
+    <div class="btnrow"><button type="button" class="btn btn-s" id="bk-browse">Browse</button><button type="button" class="btn btn-p" id="bk-now">Save folder and back up now</button></div>
+  </div>
+  <form class="panel" id="see-code" novalidate><h2>Recovery code</h2>
+    <p class="hint">Opens a backup on another computer. Keep it sealed in the station safe.</p>
+    <div class="fld"><label for="sc-pin">Your PIN</label><input id="sc-pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
+    <div class="btnrow"><button class="btn btn-s">Show the code</button></div>
+    <p class="code hidden" id="set-code"></p>
+  </form>
+  </div>
+  <div class="panel"><h2>Activity log</h2><p class="hint">The last 200 entries, newest first. PDTS cannot edit or delete them.</p>
+    <div class="scroll tall"><table><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Case</th><th>Details</th></tr></thead><tbody id="set-log"></tbody></table></div></div>
+</section>

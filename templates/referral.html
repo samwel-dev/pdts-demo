@@ -1,0 +1,12 @@
+{% extends "_doc.html" %}{% block body %}
+<h1>Referral letter</h1>
+<p class="right"><b>Date:</b> {{ today }}</p>
+<p><b>To:</b> {{ offices|map(attribute='name')|join('; ') }}</p>
+<p><b>From:</b> {{ station.station_name }}</p>
+<p><b>Case reference:</b> {{ case.ref }}</p>
+<p><b>Matter:</b> {{ case.offence_labels|join('; ') }}</p>
+{% for o in offices %}<p><b>Reference:</b> {{ o.basis }}. {{ o.note }}{% if not o.source_checked %} <i>[Legal reference to be confirmed before use.]</i>{% endif %}</p>
+{% endfor %}<p>This matter was reported at the station and may suit your office. Please advise whether you can receive it. The police record remains in place.</p>
+<p class="sign">Officer: {{ case.officer }}</p>
+<p class="stamp">Police stamp</p>
+{% endblock %}

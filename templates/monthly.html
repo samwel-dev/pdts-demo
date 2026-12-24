@@ -1,0 +1,28 @@
+{% extends "_doc.html" %}
+{% block title %}PDTS monthly report {{ month }}{% endblock %}
+{% block tip %}Totals only. It holds no names, references, OB numbers or descriptions.{% endblock %}
+{% macro counts(name) %}{% if tables[name] is defined %}<table><tr><th>{{ name }}</th><th class="num">Cases</th></tr>
+{% for label, n in tables[name].items() if n != 0 %}<tr><td>{{ label }}</td><td class="num">{{ n }}</td></tr>
+{% endfor %}</table>{% endif %}{% endmacro %}
+{% block body %}<div class="report">
+<h1>Station monthly report: {{ month }}</h1>
+<p><b>Station:</b> {{ station.station_name }}, {{ station.sub_county }}, {{ station.county }} &nbsp; <b>Printed:</b> {{ today }}</p>
+{% if part %}<p class="warn"><b>This month has not finished.</b> Do not share this copy. Comparing it with a later one could reveal single cases.</p>{% endif %}
+<p class="big">Cases recorded: <b>{{ total }}</b></p>
+{% if not tables %}<p>{% if total == 0 %}No cases were recorded in this month.{% else %}There are too few cases to show a breakdown without risking that someone could be recognised.{% endif %}</p>
+{% else %}
+{% set held = tables.get('Held, among cases that may suit ADR or civil referral', {}) %}
+{% if held['Held'] is number and held['Not held'] is number %}<p class="key">In cases that may have suited ADR or civil referral, the person complained against was held in <b>{{ held['Held'] }}</b> and not held in <b>{{ held['Not held'] }}</b>{% if held['Not recorded'] %} ({{ held['Not recorded'] }} not recorded){% endif %}.</p>{% endif %}
+<div class="cols">
+{% for name in tables %}{{ counts(name) }}
+{% endfor %}</div>
+{% endif %}
+<h2>How to read this report</h2>
+<ul>
+<li>A review flag is an observation from the facts recorded at the front desk. It is not a decision, and it does not say that holding anyone was wrong. Officers, the ODPP and the courts decide.</li>
+<li>Months follow the date a case was recorded. Later updates can change the figures.</li>
+<li>Counts below {{ small }} appear as "&lt;{{ small }}". "{{ hidden }}" protects them. Rows with no cases are left out.</li>
+</ul>
+<p class="sign">Station commander</p>
+</div>{% endblock %}
+{% block foot %}Rules version {{ rules_version }}.{% endblock %}

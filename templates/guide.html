@@ -1,0 +1,33 @@
+{% extends "_doc.html" %}
+{% block title %}PDTS officer guide{% endblock %}
+{% block tip %}Keep one copy at the front desk.{% endblock %}
+{% block sample %}{% endblock %}
+{% block body %}<div class="report guide">
+<h1>PDTS: guide for the front desk</h1>
+<p class="key"><b>Every report goes in the Occurrence Book, whatever PDTS shows.</b> PDTS records and flags. It does not decide.</p>
+<h2>For every report</h2>
+<ol>
+<li><b>Make the OB entry</b> as usual. Note its number.</li>
+<li>In PDTS, {% if demo %}choose the <b>station</b> and enter your <b>name or badge number</b>, once per shift{% else %}<b>sign in</b> with your own service number and PIN. Never share your PIN{% endif %}.</li>
+<li>Type <b>what is alleged</b>, such as "stolen phone" or "wizi", and pick the match. Add each matter if there is more than one.</li>
+<li>Enter the <b>age</b> of the person complained against. Estimate it if it is not known.</li>
+<li>Ask the <b>five safety questions</b> in private, away from the other person. If you are not sure, choose "Not known".</li>
+<li>Tick that the OB entry has been made, enter its <b>number</b>, then <b>save</b>.</li>
+<li>Later, use <b>Update</b> to record whether the person was held, why, and how the matter ended.</li>
+</ol>
+<h2>The five safety questions</h2>
+<ol>{% for q in questions %}<li>{{ q }}</li>{% endfor %}</ol>
+<h2>What the flag means</h2>
+<table>{% for f in flags %}<tr><td><b>{{ f.label }}</b></td><td>{{ f.text }}</td></tr>
+{% endfor %}</table>
+<div class="cols"><div><h2>Never</h2><ul>
+<li>Never type names, phone numbers, ID numbers, vehicle registrations or exact addresses.</li>
+<li>Never press anyone to accept ADR. Either side may refuse.</li>
+<li>Never treat a flag as an instruction. If you disagree with it, use Update to escalate the case.</li></ul></div>
+<div><h2>If something goes wrong</h2><ul>
+<li>PDTS or the power is off: carry on with the OB. Enter the case in PDTS afterwards.</li>
+<li>"NOT SAVED": read the message, correct the form and save again.</li>
+<li>Wrong OB number: open the case and correct it. The change is logged.</li>
+<li>Leaving the desk: press <b>{% if demo %}End shift{% else %}Sign out{% endif %}</b>.</li></ul></div></div>
+</div>{% endblock %}
+{% block foot %}{{ ob_source }} Rules version {{ rules_version }}.{% endblock %}
