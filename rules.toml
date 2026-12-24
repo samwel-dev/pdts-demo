@@ -1,0 +1,482 @@
+# PDTS RULES FILE
+#
+# Every category, offence, question, value limit and flag rule lives here.
+# To change a rule: edit this file, change "version" below, save, restart PDTS.
+#
+# PDTS checks the file when it starts. It refuses any edit that would let ADR,
+# civil referral or the traffic register override a safeguard, or that says an
+# Occurrence Book (OB) entry is not needed. If the file is refused or damaged,
+# cases can still be recorded, and all are marked "Officer to review".
+#
+# A flag is an observation for review. It is not a decision, and an OB entry is
+# required in every case.
+#
+# source_checked = true   the text was compared with the law it cites
+# source_checked = false  a Kenyan lawyer still needs to confirm it
+#                         (printed documents say so)
+
+version = "2026.1"
+
+# ---------------------------------------------------------------- A. CATEGORIES
+# What is alleged. An offence's "track" is only its starting point:
+#   formal  = always the formal process
+#   adr     = may suit ADR, if every condition further down is met
+#   civil   = may suit a civil referral
+#   traffic = traffic register
+#   review  = an officer must look at it
+# "raises" lists safeguards that apply whatever answers are given.
+# "cap" (KES): at or above this value, ADR is not flagged.
+
+[category.sexual]
+label = "Sexual offence"
+[category.person]
+label = "Offence against the person"
+[category.child_protection]
+label = "Child protection offence"
+[category.property]
+label = "Property offence"
+[category.economic]
+label = "Economic offence"
+[category.public_order]
+label = "Public order"
+[category.civil]
+label = "Civil, family or land matter"
+[category.traffic]
+label = "Traffic offence"
+[category.other]
+label = "Other"
+
+# --- Sexual
+[offence.defilement]
+category = "sexual"
+label = "Defilement"
+track = "formal"
+raises = ["SG1", "SG3"]
+[offence.rape]
+category = "sexual"
+label = "Rape"
+track = "formal"
+raises = ["SG1"]
+[offence.attempted_rape]
+category = "sexual"
+label = "Attempted rape"
+track = "formal"
+raises = ["SG1"]
+[offence.indecent_assault]
+category = "sexual"
+label = "Indecent assault"
+track = "formal"
+raises = ["SG1"]
+[offence.sexual_harassment]
+category = "sexual"
+label = "Sexual harassment"
+track = "formal"
+raises = ["SG1"]
+
+# --- Against the person
+[offence.simple_assault]
+category = "person"
+label = "Simple assault (no injury)"
+track = "adr"
+[offence.grievous_harm]
+category = "person"
+label = "Assault causing grievous harm"
+track = "formal"
+raises = ["SG4"]
+[offence.murder]
+category = "person"
+label = "Murder"
+track = "formal"
+raises = ["SG4"]
+[offence.attempted_murder]
+category = "person"
+label = "Attempted murder"
+track = "formal"
+raises = ["SG4"]
+[offence.kidnapping]
+category = "person"
+label = "Kidnapping"
+track = "formal"
+raises = ["SG4"]
+[offence.gang_offence]
+category = "person"
+label = "Gang offence"
+track = "formal"
+raises = ["SG4"]
+[offence.domestic_violence]
+category = "person"
+label = "Domestic violence (physical)"
+track = "formal"
+raises = ["SG2"]
+[offence.psychological_abuse]
+category = "person"
+label = "Emotional or psychological abuse"
+track = "formal"
+raises = ["SG2"]
+[offence.economic_abuse]
+category = "person"
+label = "Economic abuse by a partner or family member"
+track = "formal"
+raises = ["SG2"]
+[offence.stalking]
+category = "person"
+label = "Stalking or harassment"
+track = "formal"
+
+# --- Child protection
+[offence.child_abuse]
+category = "child_protection"
+label = "Child abuse"
+track = "formal"
+raises = ["SG3"]
+[offence.child_neglect]
+category = "child_protection"
+label = "Child neglect"
+track = "formal"
+raises = ["SG3"]
+[offence.child_trafficking]
+category = "child_protection"
+label = "Child trafficking"
+track = "formal"
+raises = ["SG3"]
+[offence.child_labour]
+category = "child_protection"
+label = "Child labour"
+track = "formal"
+raises = ["SG3"]
+[offence.child_abandonment]
+category = "child_protection"
+label = "Child abandonment"
+track = "formal"
+raises = ["SG3"]
+
+# --- Property
+# The two 20,000 caps are PROVISIONAL. No legal source has been confirmed.
+[offence.theft]
+category = "property"
+label = "Theft"
+track = "adr"
+cap = 20000
+[offence.malicious_damage]
+category = "property"
+label = "Malicious damage"
+track = "adr"
+cap = 20000
+[offence.robbery]
+category = "property"
+label = "Robbery"
+track = "formal"
+raises = ["SG4"]
+[offence.robbery_violence]
+category = "property"
+label = "Robbery with violence or armed robbery"
+track = "formal"
+raises = ["SG4"]
+
+# --- Economic
+# The 50,000 caps are PROVISIONAL. No legal source has been confirmed.
+[offence.false_pretences]
+category = "economic"
+label = "Obtaining by false pretences"
+track = "adr"
+cap = 50000
+[offence.money_fraud]
+category = "economic"
+label = "Money fraud"
+track = "adr"
+cap = 50000
+[offence.cheque_fraud]
+category = "economic"
+label = "Cheque fraud"
+track = "adr"
+cap = 50000
+[offence.cybercrime]
+category = "economic"
+label = "Cybercrime"
+track = "formal"
+[offence.forgery]
+category = "economic"
+label = "Forgery"
+track = "formal"
+[offence.embezzlement]
+category = "economic"
+label = "Embezzlement"
+track = "formal"
+[offence.bribery]
+category = "economic"
+label = "Bribery"
+track = "formal"
+
+# --- Public order (usually no complainant who could agree to ADR)
+[offence.drunk_disorderly]
+category = "public_order"
+label = "Drunk and disorderly"
+track = "review"
+[offence.loitering]
+category = "public_order"
+label = "Loitering"
+track = "review"
+
+# --- Civil, family, land
+[offence.maintenance]
+category = "civil"
+label = "Child support or maintenance"
+track = "civil"
+office = "children_maintenance"
+[offence.family_argument]
+category = "civil"
+label = "Family argument (non-violent)"
+track = "civil"
+office = "family"
+[offence.crop_damage]
+category = "civil"
+label = "Cattle trespass or crop damage"
+track = "civil"
+office = "crop_damage"
+[offence.boundary]
+category = "civil"
+label = "Neighbour or boundary dispute"
+track = "civil"
+office = "land"
+[offence.debt]
+category = "civil"
+label = "Debt dispute"
+track = "civil"
+office = "small_claims"
+
+# --- Traffic
+[offence.minor_traffic]
+category = "traffic"
+label = "Minor traffic offence (instant fine)"
+track = "traffic"
+office = "traffic"
+[offence.no_licence]
+category = "traffic"
+label = "Driving without a valid licence"
+track = "traffic"
+office = "traffic"
+[offence.expired_insurance]
+category = "traffic"
+label = "Expired insurance"
+track = "traffic"
+office = "traffic"
+
+# --- Other (free text). Must stay on "review".
+[offence.other]
+category = "other"
+label = "Other (describe)"
+track = "review"
+
+# ----------------------------------------------------------- B. SAFEGUARD FLAGS
+# SG1 to SG5 are asked for every case: Yes / No / Not known.
+
+[safeguard.SG1]
+label = "Sexual element"
+question = "Is there any sexual element to this report?"
+[safeguard.SG2]
+label = "Partner or family violence, threats or control"
+question = "Is there violence, threats or control by a partner, former partner or family member?"
+[safeguard.SG3]
+label = "Child victim or child at risk"
+question = "Is anyone under 18 the victim, or at risk of harm?"
+[safeguard.SG4]
+label = "Injury, weapon or threat to life"
+question = "Was there an injury, a weapon, or a threat to life?"
+[safeguard.SG5]
+label = "Pressure, fear or unable to consent freely"
+question = "Is anyone under pressure, afraid, or unable to agree freely?"
+[safeguard.SG6]
+label = "Person complained against is under 12"
+[safeguard.SG7]
+label = "Person complained against is aged 12 to 17"
+[safeguard.SG8]
+label = "Vulnerable person (support note)"
+
+[vulnerability.elderly]
+label = "Elderly (65 or over)"
+note = "Older person: consider support during the process."
+[vulnerability.disability]
+label = "Person with a disability"
+note = "Disability recorded: consider reasonable accommodation."
+[vulnerability.mental]
+label = "Mental illness or psychosocial disability"
+note = "Mental illness or psychosocial disability recorded: consider medical support, and whether the person can agree freely."
+[vulnerability.medical]
+label = "Visible illness or medical condition"
+note = "Medical condition recorded: consider medical attention."
+[vulnerability.pregnant]
+label = "Pregnant"
+note = "Pregnancy recorded: consider medical and welfare needs."
+
+# ------------------------------------------------------------- ADR CONDITIONS
+# "allow" answers are needed before ADR can be flagged. "block" answers point
+# to the formal process. Anything else goes to an officer to review.
+
+[adr.complainant_willingness]
+label = "Is the complainant willing to try ADR?"
+options = { willing = "Willing", declined = "Declines ADR", indifferent = "Indifferent or unsure" }
+allow = ["willing"]
+block = ["declined"]
+[adr.respondent_willingness]
+label = "Is the person complained against willing to try ADR?"
+options = { willing = "Willing", declined = "Unwilling", indifferent = "Indifferent or unsure" }
+allow = ["willing"]
+block = ["declined"]
+[adr.prior_history]
+label = "Previous history of the person complained against"
+options = { first = "First report", diverted = "Previously diverted", repeat = "Repeat offender", unknown = "Not known" }
+allow = ["first"]
+block = ["repeat"]
+[adr.behaviour]
+label = "Behaviour of the person complained against"
+options = { cooperative = "Cooperative", resistant = "Resistant", hostile = "Hostile", fled = "Fled", resisted = "Resisted arrest", obstructed = "Obstructed officer" }
+allow = ["cooperative"]
+block = ["resisted", "obstructed"]
+
+# -------------------------------------------------------------- C. REVIEW FLAGS
+# "caution": if a case has several offences, the highest number wins.
+# "follow_up_days": when the case appears under follow-ups due.
+
+[flag.CHILDREN]
+label = "Children's Officer review"
+caution = 7
+follow_up_days = 14
+text = "The person complained against is under 18. Flagged for the Children's Officer."
+[flag.FORMAL_PROTECT]
+label = "Formal process + protection"
+caution = 6
+text = "A safeguard applies, so ADR and civil referral are not flagged. Consider protection services for anyone at risk."
+[flag.FORMAL]
+label = "Formal process"
+caution = 5
+text = "On the facts recorded, ADR and civil referral are not flagged."
+[flag.REVIEW]
+label = "Officer to review"
+caution = 4
+follow_up_days = 14
+text = "PDTS cannot suggest a channel from the facts recorded. An officer needs to look at this case."
+[flag.ADR]
+label = "May suit ADR"
+caution = 3
+follow_up_days = 14
+text = "On the facts recorded, this case may suit alternative dispute resolution (Article 159(2)(c) of the Constitution)."
+[flag.CIVIL]
+label = "May suit civil referral"
+caution = 2
+follow_up_days = 14
+text = "On the facts recorded, this may be a civil, family or land matter."
+[flag.TRAFFIC]
+label = "Traffic register"
+caution = 1
+follow_up_days = 14
+text = "Recorded as a traffic matter. Existing traffic procedure applies."
+
+# ---------------------------------------------------------------- RULE ORDER
+# Checked from top to bottom for each offence. The first match wins.
+# All conditions inside one rule must be true.
+
+[[rule]]
+id = "R1"
+flag = "CHILDREN"
+age_under = 12
+reason = "The person complained against is under 12."
+[[rule]]
+id = "R2"
+flag = "FORMAL_PROTECT"
+any_safeguard = ["SG1", "SG2", "SG4", "SG5"]
+reason = "A serious safeguard applies."
+[[rule]]
+id = "R3"
+flag = "CHILDREN"
+age_under = 18
+reason = "The person complained against is aged 12 to 17."
+[[rule]]
+id = "R4"
+flag = "FORMAL_PROTECT"
+any_safeguard = ["SG3"]
+reason = "A child is the victim or at risk."
+[[rule]]
+id = "R5"
+flag = "FORMAL"
+track = "formal"
+reason = "This type of offence always goes to the formal process."
+[[rule]]
+id = "R6"
+flag = "REVIEW"
+safeguard_not_known = true
+reason = "At least one safeguard question is not known."
+[[rule]]
+id = "R7"
+flag = "TRAFFIC"
+track = "traffic"
+reason = "Traffic matter with no safeguard concern."
+[[rule]]
+id = "R8"
+flag = "CIVIL"
+track = "civil"
+reason = "Civil, family or land matter with no safeguard concern."
+[[rule]]
+id = "R9"
+flag = "FORMAL"
+track = "adr"
+adr_blocked = true
+reason = "At least one ADR condition is not met."
+[[rule]]
+id = "R10"
+flag = "ADR"
+track = "adr"
+adr_met = true
+reason = "Every ADR condition is met."
+[[rule]]
+id = "R11"
+flag = "REVIEW"
+reason = "The facts are incomplete, or no other rule fits."
+
+# ------------------------------------------------------- OFFICES AND LEGAL TEXT
+
+[office.children_maintenance]
+name = "Children's Officer"
+basis = "Children Act (Cap. 141), sections 32, 110 and 111"
+note = "Parents share the duty to maintain a child. A parent, guardian, custodian or authorised officer may apply to the Children's Court for a maintenance order."
+source_checked = true
+[office.family]
+name = "Children's Officer (if a child is affected) or Probation Officer"
+basis = "Children Act (Cap. 141), section 8, where a child is affected"
+note = "The best interests of the child are the primary consideration."
+source_checked = true
+[office.land]
+name = "Land Registrar"
+basis = "Land Registration Act, 2012, section 18"
+note = "Boundary disputes are first considered by the Land Registrar."
+source_checked = false
+[office.crop_damage]
+name = "Office to be confirmed by the officer"
+basis = "To be confirmed"
+note = "The earlier version sent these cases to the Land Registrar. That needs a legal check."
+source_checked = false
+[office.small_claims]
+name = "Small Claims Court or an accredited mediator"
+basis = "Small Claims Court Act, 2016"
+note = "The Small Claims Court has an upper claim limit. Confirm the current limit."
+source_checked = false
+[office.traffic]
+name = "Traffic Department"
+basis = "Traffic Act (Cap. 403)"
+note = "Any fine or Notice to Attend Court follows existing procedure."
+source_checked = false
+[office.adr]
+name = "Accredited mediator, chief or other ADR forum"
+basis = "Constitution of Kenya, Article 159(2)(c)"
+note = "Taking part is voluntary, and either side may stop at any time."
+source_checked = false
+
+# Used for every case where the person complained against is under 18.
+[children]
+office = "Children's Officer"
+source_checked = true
+under_12 = "A person under 12 is not criminally responsible for any act or omission (Children Act, section 221(1))."
+under_14 = "A child under 14 is presumed unable to tell right from wrong unless a court is satisfied otherwise (Children Act, section 221(2))."
+from_12 = "Where the child is eligible, diversion is considered first by an authorised or judicial officer (Children Act, section 227)."
+notify = "If a child is arrested, summonsed or given a written notice, the parent or guardian and the Secretary of Children's Services or an authorised officer must be notified within 24 hours (Children Act, section 218(1))."
+privacy = "Publishing information that may identify a child offender is an offence (Children Act, section 220)."
+care = "Where the child is in need of care and protection, sections 144 and 145 of the Children Act apply."

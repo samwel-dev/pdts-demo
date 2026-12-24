@@ -10,3 +10,13 @@ build/
 .env
 .venv/
 venv/
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-*
+*.sqlite3-*
+*.xlsx
+*.xls
+*.log
+*.bak
+*.spec

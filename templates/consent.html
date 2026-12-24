@@ -1,0 +1,17 @@
+{% extends "_doc.html" %}{% block body %}
+<h1>Consent to try alternative dispute resolution</h1>
+<p><b>Case reference:</b> {{ case.ref }} &nbsp; <b>Date:</b> {{ today }}</p>
+<p><b>Matter:</b> {{ case.offence_labels|join('; ') }}</p>
+<p>I agree to try to settle this matter through alternative dispute resolution under Article 159(2)(c) of the Constitution of Kenya. I understand that:</p>
+<ol>
+<li>Taking part is voluntary. I may refuse now, or stop at any time.</li>
+<li>An Occurrence Book entry is made whether or not I agree.</li>
+<li>If this process stops or fails, the formal process remains available.</li>
+<li>Signing is not an admission of guilt.</li>
+</ol>
+<table>
+<tr><th></th><th>Name</th><th>Signature or thumbprint</th><th>Date</th></tr>
+{% for who in ['Complainant', 'Complainant', 'Person complained against', 'Person complained against', 'Police officer (name and rank)'] %}<tr><td>{{ who }}</td><td></td><td></td><td></td></tr>
+{% endfor %}</table>
+<p class="stamp">Police stamp</p>
+{% endblock %}
